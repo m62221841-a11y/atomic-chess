@@ -2,226 +2,390 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>شطرنج اتمی</title>
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: #101522;
-      color: white;
-      font-family: Tahoma, sans-serif;
-      text-align: center;
-      padding: 22px 12px;
-    }
-    h1 { color: #f5c451; margin-bottom: 8px; }
-    .panel {
-      max-width: 520px;
-      margin: 18px auto;
-      background: #1b2536;
-      padding: 16px;
-      border-radius: 14px;
-    }
-    button, input {
-      padding: 11px;
-      margin: 5px;
-      border: 0;
-      border-radius: 8px;
-      font-size: 15px;
-    }
-    button {
-      background: #e8b94f;
-      color: #172033;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    input { width: 145px; }
-    #board {
-      display: grid;
-      grid-template-columns: repeat(8, 1fr);
-      width: min(92vw, 480px);
-      margin: 18px auto;
-      border: 5px solid #29364b;
-      border-radius: 5px;
-      overflow: hidden;
-    }
-    .square {
-      aspect-ratio: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: clamp(25px, 8vw, 48px);
-      cursor: pointer;
-      user-select: none;
-      position: relative;
-    }
-    .light { background: #eee3cb; color: #182033; }
-    .dark { background: #77916e; color: #101522; }
-    .selected { background: #e5c34b !important; }
-    .target::after {
-      content: "";
-      position: absolute;
-      width: 22%;
-      height: 22%;
-      border-radius: 50%;
-      background: #263b25aa;
-    }
-    #status { color: #f5d477; min-height: 24px; }
-    #roomInfo { color: #a9c5ff; }
-    .small { color: #b7c1d2; font-size: 13px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atomic Chess | شطرنج اتمی</title>
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --bg:#080610;
+  --panel:#120d20;
+  --purple:#a855f7;
+  --pink:#e879f9;
+  --text:#f7f0ff;
+  --muted:#a99bb9;
+  --border:#302044;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:Vazirmatn,Tahoma,sans-serif;
+  min-height:100vh;
+  background-image:
+  radial-gradient(ellipse at 75% 0%,#52128a33,transparent 45%),
+  radial-gradient(ellipse at 0% 60%,#6414a322,transparent 40%);
+}
+button,input{font:inherit}
+button{cursor:pointer}
+.layout{display:flex;min-height:100vh}
+.sidebar{
+  width:245px;background:#0d0916;
+  border-left:1px solid var(--border);
+  padding:28px 18px;display:flex;flex-direction:column;
+  position:sticky;top:0;height:100vh;
+}
+.logo{display:flex;align-items:center;gap:12px;margin-bottom:45px}
+.logo-icon{
+  width:48px;height:48px;border-radius:15px;
+  display:grid;place-items:center;font-size:27px;
+  color:#e8b5ff;border:1px solid #a855f788;
+  background:#a855f722;box-shadow:0 0 25px #a855f744;
+}
+.logo strong{font-size:19px;line-height:1.2}
+.logo small{color:var(--pink);display:block;font-size:12px}
+.nav{display:grid;gap:9px}
+.nav a{
+  color:var(--muted);text-decoration:none;padding:13px;
+  border-radius:12px;display:flex;gap:12px;align-items:center;
+  transition:.2s
+}
+.nav a:hover,.nav a.active{
+  color:white;background:linear-gradient(90deg,#8426c544,#a855f722);
+  border:1px solid #a855f744;
+}
+.sidebar-bottom{margin-top:auto;border-top:1px solid var(--border);padding-top:20px}
+.profile{display:flex;align-items:center;gap:12px}
+.avatar{
+  width:42px;height:42px;border-radius:50%;
+  display:grid;place-items:center;background:linear-gradient(135deg,#a855f7,#581c87);
+  font-size:21px
+}
+.profile small{display:block;color:var(--muted)}
+main{flex:1;min-width:0;padding:30px 4%;max-width:1500px;margin:auto;width:100%}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px}
+.topbar small{color:var(--muted)}
+.online{color:#86efac;font-size:13px}
+.dot{display:inline-block;width:8px;height:8px;background:#4ade80;border-radius:50%;margin-left:7px;box-shadow:0 0 10px #4ade80}
+.hero{
+  position:relative;overflow:hidden;border:1px solid #7135a566;
+  border-radius:24px;padding:38px;
+  background:linear-gradient(115deg,#170d28,#100b1b 65%,#28103d);
+  box-shadow:0 15px 65px #7e22ce16;
+}
+.hero:after{
+  content:"♞";position:absolute;left:8%;top:-35px;
+  font-size:220px;color:#c084fc13;pointer-events:none;
+  text-shadow:0 0 50px #a855f733;
+}
+.hero h1{font-size:clamp(28px,4vw,47px);margin:0 0 10px}
+.hero h1 span{color:#d8a4ff;text-shadow:0 0 24px #a855f7}
+.hero p{color:#c4b5d0;max-width:550px;line-height:2}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.btn{
+  border:1px solid #a855f7;background:linear-gradient(120deg,#9333ea,#6b21a8);
+  color:white;padding:12px 22px;border-radius:12px;
+  box-shadow:0 0 20px #9333ea33;font-weight:700;
+}
+.btn:hover{filter:brightness(1.2);transform:translateY(-1px)}
+.btn.secondary{background:#ffffff08;border-color:#69418a;box-shadow:none}
+.section-title{display:flex;justify-content:space-between;align-items:center;margin:30px 0 15px}
+.section-title h2{font-size:19px;margin:0}
+.section-title span{font-size:12px;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.stat,.card{
+  background:linear-gradient(145deg,#171024,#100c19);
+  border:1px solid var(--border);border-radius:17px;padding:20px;
+}
+.stat-icon{font-size:25px}
+.stat strong{display:block;font-size:18px;margin-top:8px}
+.stat small{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px}
+.card h3{margin:0 0 12px;font-size:16px}
+.card p{color:var(--muted);font-size:13px;line-height:1.8}
+.league{
+  display:flex;align-items:center;gap:13px;padding:12px 0;
+  border-bottom:1px solid #ffffff0d
+}
+.league:last-child{border:0}
+.league-icon{
+  width:42px;height:42px;border-radius:12px;
+  background:#a855f722;display:grid;place-items:center;font-size:21px
+}
+.league strong{font-size:14px}
+.league small{display:block;color:var(--muted);font-size:11px}
+.tag{margin-right:auto;color:#d8a4ff;font-size:11px}
+.room-panel{display:none;margin-top:20px}
+.room-panel.show{display:block}
+.room-code{color:#e9b5ff;font-size:24px;letter-spacing:5px;font-weight:800}
+input{
+  background:#090612;border:1px solid #49315d;color:white;
+  padding:12px;border-radius:10px;width:150px;outline:none
+}
+input:focus{border-color:var(--purple)}
+.game-area{display:none;margin-top:22px}
+.game-area.show{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px}
+.board-wrap{padding:14px;background:#130d20;border:1px solid var(--border);border-radius:18px}
+#board{
+  display:grid;grid-template-columns:repeat(8,1fr);
+  width:100%;max-width:560px;margin:auto;overflow:hidden;border-radius:8px;
+  border:3px solid #51306b;
+}
+.square{
+  aspect-ratio:1;display:grid;place-items:center;
+  font-size:clamp(23px,5vw,48px);cursor:pointer;position:relative;
+  user-select:none;
+}
+.light{background:#d9c9e6;color:#20102c}
+.dark{background:#76518e;color:#160c20}
+.square.selected{background:#d5a5ff!important}
+.square.target:after{
+  content:"";width:22%;height:22%;border-radius:50%;
+  background:#241032aa;position:absolute
+}
+.game-info{background:#130d20;border:1px solid var(--border);border-radius:18px;padding:18px}
+.game-info h3{margin-top:0}
+#status{color:#d8a4ff;font-size:13px;line-height:1.8}
+#roomInfo{font-size:12px;color:#c4b5d0;word-break:break-word}
+footer{text-align:center;color:#75677f;padding:30px;font-size:12px}
+@media(max-width:850px){
+ .sidebar{width:75px;padding:18px 9px}
+ .logo{justify-content:center}.logo strong,.nav .nav-label,.profile div,.sidebar-bottom{display:none}
+ .nav a{justify-content:center;font-size:20px;padding:13px 5px}
+ .grid{grid-template-columns:1fr}
+ .game-area.show{grid-template-columns:1fr}
+ main{padding:20px 14px}
+ .hero{padding:26px 20px}
+}
+@media(max-width:520px){
+ .stats{grid-template-columns:1fr}
+ .hero:after{font-size:130px}
+ .topbar{font-size:13px}
+}
+</style>
 </head>
 <body>
-  <h1>♟ شطرنج اتمی</h1>
-  <p class="small">بازی آنلاین با دوستان</p>
-
-  <div class="panel">
-    <button id="create">ساخت اتاق جدید</button>
-    <br>
-    <input id="roomCode" placeholder="کد اتاق">
-    <button id="join">ورود به اتاق</button>
-    <p id="roomInfo">هنوز وارد اتاقی نشده‌ای.</p>
-    <p id="status">برای شروع یک اتاق بساز یا وارد اتاق دوستت شو.</p>
+<div class="layout">
+<aside class="sidebar">
+ <div class="logo">
+  <div class="logo-icon">♞</div>
+  <div><strong>ATOMIC</strong><small>CHESS</small></div>
+ </div>
+ <nav class="nav">
+  <a href="#" class="active">⌂ <span class="nav-label">خانه</span></a>
+  <a href="#game">♟ <span class="nav-label">بازی آنلاین</span></a>
+  <a href="#leagues">🏆 <span class="nav-label">لیگ‌ها</span></a>
+  <a href="#ranking">📊 <span class="nav-label">رده‌بندی</span></a>
+  <a href="#profile">👤 <span class="nav-label">پروفایل</span></a>
+ </nav>
+ <div class="sidebar-bottom">
+  <div class="profile">
+   <div class="avatar">♟</div>
+   <div><strong>بازیکن مهمان</strong><small>خوش آمدی!</small></div>
   </div>
+ </div>
+</aside>
 
-  <div id="board"></div>
+<main>
+ <div class="topbar">
+  <div><strong>دنیای شطرنج اتمی</strong><br><small>رقابت کن، پیشرفت کن، قهرمان شو.</small></div>
+  <div class="online"><span class="dot"></span>آماده بازی</div>
+ </div>
 
-  <div class="panel">
-    <p id="turn">منتظر شروع بازی...</p>
-    <p class="small">برای حرکت، مهره را انتخاب کن و خانه مقصد را بزن.</p>
+ <section class="hero">
+  <h1>قدرتت را <span>آزاد کن!</span></h1>
+  <p>به دنیای شطرنج اتمی خوش آمدی؛ جایی که استراتژی، رقابت و هیجان در کنار هم قرار می‌گیرند.</p>
+  <div class="actions">
+   <button class="btn" id="create">✦ ساخت اتاق بازی</button>
+   <button class="btn secondary" onclick="document.getElementById('joinCode').focus()">ورود به اتاق ←</button>
   </div>
+  <div class="room-panel" id="roomPanel">
+   <div class="card">
+    <strong>کد اتاق تو</strong>
+    <div class="room-code" id="roomCode">------</div>
+    <p>این کد را برای دوستت بفرست تا وارد بازی شود.</p>
+    <button class="btn secondary" id="copyCode">کپی کد</button>
+   </div>
+  </div>
+ </section>
+
+ <section class="stats">
+  <div class="stat"><div class="stat-icon">⚡</div><strong>بازی آنلاین</strong><small>رقابت با دوستان</small></div>
+  <div class="stat"><div class="stat-icon">🏆</div><strong>لیگ و تورنمنت</strong><small>رقابت برای قهرمانی</small></div>
+  <div class="stat"><div class="stat-icon">♛</div><strong>مسیر قهرمانی</strong><small>پیشرفت و ارتقای رتبه</small></div>
+ </section>
+
+ <div class="grid">
+  <section id="leagues">
+   <div class="section-title"><h2>🏆 لیگ‌های رقابتی</h2><span>به‌زودی</span></div>
+   <div class="card">
+    <div class="league"><div class="league-icon">🥉</div><div><strong>لیگ برنز</strong><small>شروع مسیر قهرمانی</small></div><span class="tag">سطح ۱</span></div>
+    <div class="league"><div class="league-icon">🥈</div><div><strong>لیگ نقره‌ای</strong><small>برای بازیکنان پیشرفته</small></div><span class="tag">سطح ۲</span></div>
+    <div class="league"><div class="league-icon">🥇</div><div><strong>لیگ طلایی</strong><small>رقابت حرفه‌ای</small></div><span class="tag">سطح ۳</span></div>
+    <div class="league"><div class="league-icon">💎</div><div><strong>لیگ الماس</strong><small>قله افتخار</small></div><span class="tag">سطح ۴</span></div>
+   </div>
+  </section>
+  <section id="ranking">
+   <div class="section-title"><h2>♛ مسیر پیشرفت</h2><span>به‌زودی</span></div>
+   <div class="card">
+    <h3>قهرمان بعدی تویی؟</h3>
+    <p>در مسابقات شرکت کن، امتیاز جمع کن و برای رسیدن به بالاترین لیگ تلاش کن.</p>
+    <p>🏅 رتبه‌بندی بازیکنان</p>
+    <p>⚔️ مسابقات حذفی و گروهی</p>
+    <p>📈 آمار و تاریخچه بازی‌ها</p>
+   </div>
+  </section>
+ </div>
+
+ <section id="game">
+  <div class="section-title"><h2>♟️ صفحه بازی</h2><span>بازی دونفره آنلاین</span></div>
+  <div class="card">
+   <p>کد اتاق دوستت را وارد کن تا به بازی بپیوندی.</p>
+   <input id="joinCode" placeholder="کد اتاق">
+   <button class="btn" id="join">ورود به اتاق</button>
+   <div id="roomInfo"></div>
+  </div>
+  <div class="game-area" id="gameArea">
+   <div class="board-wrap"><div id="board"></div></div>
+   <div class="game-info">
+    <h3>وضعیت مسابقه</h3>
+    <p id="status">منتظر اتصال...</p>
+    <p id="turn">نوبت سفید</p>
+    <p>رنگ شما: <strong id="myColor">تماشاگر</strong></p>
+    <button class="btn secondary" onclick="location.reload()">خروج از بازی</button>
+   </div>
+  </div>
+ </section>
+ <footer>ATOMIC CHESS · بازی کن، رقابت کن، بدرخش 💜</footer>
+</main>
+</div>
 
 <script>
-  const socket = io();
-  const game = new Chess();
-  const board = document.getElementById("board");
-  const statusText = document.getElementById("status");
-  const roomInfo = document.getElementById("roomInfo");
-  const turnText = document.getElementById("turn");
+const socket = io();
+const game = new Chess();
+const board = document.getElementById("board");
+const statusText = document.getElementById("status");
+const roomInfo = document.getElementById("roomInfo");
+const gameArea = document.getElementById("gameArea");
+let myColor = "spectator";
+let selected = null;
+let targets = [];
+let currentCode = "";
 
-  let myColor = "spectator";
-  let selected = null;
-  let targets = [];
+const symbols = {
+ wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",
+ bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"
+};
 
-  const symbols = {
-    wk:"♔", wq:"♕", wr:"♖", wb:"♗", wn:"♘", wp:"♙",
-    bk:"♚", bq:"♛", br:"♜", bb:"♝", bn:"♞", bp:"♟"
-  };
+function render(){
+ board.innerHTML="";
+ const files="abcdefgh";
+ const ranks=myColor==="b"?[1,2,3,4,5,6,7,8]:[8,7,6,5,4,3,2,1];
+ const cols=myColor==="b"?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
 
-  function render() {
-    board.innerHTML = "";
-    const files = "abcdefgh";
-
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const square = files[c] + (8-r);
-        const piece = game.get(square);
-        const cell = document.createElement("div");
-
-        cell.className = "square " + ((r+c)%2 ? "dark" : "light");
-        if (selected === square) cell.classList.add("selected");
-        if (targets.includes(square)) cell.classList.add("target");
-        if (piece) cell.textContent = symbols[piece.color + piece.type];
-
-        cell.addEventListener("click", () => clickSquare(square));
-        board.appendChild(cell);
-      }
-    }
-
-    turnText.textContent = game.isGameOver()
-      ? "بازی تمام شده است."
-      : "نوبت " + (game.turn() === "w" ? "سفید" : "سیاه");
-  }
-
-  function clickSquare(square) {
-    if (myColor === "spectator") {
-      statusText.textContent = "تماشاگر هستی و نمی‌توانی حرکت کنی.";
-      return;
-    }
-
-    if (game.turn() !== myColor) {
-      statusText.textContent = "هنوز نوبت تو نیست.";
-      return;
-    }
-
-    if (selected && targets.includes(square)) {
-      socket.emit("makeMove", {
-        from: selected,
-        to: square,
-        promotion: "q"
-      }, (result) => {
-        if (!result || !result.ok) {
-          statusText.textContent = result?.error || "حرکت انجام نشد.";
-        }
-      });
-      selected = null;
-      targets = [];
-      render();
-      return;
-    }
-
-    const piece = game.get(square);
-    if (piece && piece.color === myColor) {
-      selected = square;
-      targets = game.moves({ square, verbose: true }).map(m => m.to);
-    } else {
-      selected = null;
-      targets = [];
-    }
-    render();
-  }
-
-  document.getElementById("create").onclick = () => {
-    socket.emit("createRoom", (result) => {
-      if (!result.ok) return;
-      myColor = result.color;
-      roomInfo.textContent = "کد اتاق تو: " + result.code + " | رنگ: سفید";
-      statusText.textContent = "کد را برای دوستت بفرست.";
-    });
-  };
-
-  document.getElementById("join").onclick = () => {
-    const code = document.getElementById("roomCode").value.trim();
-    if (!code) {
-      statusText.textContent = "اول کد اتاق را وارد کن.";
-      return;
-    }
-
-    socket.emit("joinRoom", code, (result) => {
-      if (!result.ok) {
-        statusText.textContent = result.error;
-        return;
-      }
-      myColor = result.color;
-      roomInfo.textContent = "اتاق: " + result.code + " | " +
-        (myColor === "b" ? "سیاه" : "تماشاگر");
-      statusText.textContent = myColor === "spectator"
-        ? "در حال تماشای بازی."
-        : "وارد بازی شدی!";
-    });
-  };
-
-  socket.on("gameState", (state) => {
-    game.load(state.fen);
-    selected = null;
-    targets = [];
-    render();
-
-    if (state.gameOver) {
-      statusText.textContent = state.result === "checkmate"
-        ? "کیش و مات!"
-        : "بازی مساوی شد یا پایان یافت.";
-    }
+ ranks.forEach(rank=>{
+  cols.forEach(col=>{
+   const square=files[col]+rank;
+   const piece=game.get(square);
+   const cell=document.createElement("div");
+   const row=8-rank;
+   cell.className="square "+((row+col)%2?"dark":"light");
+   if(selected===square)cell.classList.add("selected");
+   if(targets.includes(square))cell.classList.add("target");
+   if(piece)cell.textContent=symbols[piece.color+piece.type];
+   cell.addEventListener("click",()=>clickSquare(square));
+   board.appendChild(cell);
   });
+ });
+ document.getElementById("turn").textContent=
+  game.turn()==="w"?"نوبت سفید":"نوبت سیاه";
+}
 
-  socket.on("playerDisconnected", () => {
-    statusText.textContent = "یکی از بازیکنان ارتباطش قطع شد.";
+function clickSquare(square){
+ if(myColor==="spectator"){
+  statusText.textContent="برای حرکت باید بازیکن باشید.";
+  return;
+ }
+ if(game.turn()!==myColor){
+  statusText.textContent="هنوز نوبت شما نیست.";
+  return;
+ }
+ if(selected&&targets.includes(square)){
+  socket.emit("makeMove",{from:selected,to:square,promotion:"q"},result=>{
+   if(!result||!result.ok)statusText.textContent=result?.error||"حرکت ناموفق بود.";
   });
+  selected=null;targets=[];render();return;
+ }
+ const piece=game.get(square);
+ if(piece&&piece.color===myColor){
+  selected=square;
+  targets=game.moves({square:square,verbose:true}).map(m=>m.to);
+ }else{
+  selected=null;targets=[];
+ }
+ render();
+}
 
+document.getElementById("create").onclick=()=>{
+ socket.emit("createRoom",result=>{
+  if(!result||!result.ok){statusText.textContent="ساخت اتاق ناموفق بود.";return;}
+  myColor=result.color;
+  currentCode=result.code;
+  document.getElementById("roomCode").textContent=result.code;
+  document.getElementById("roomPanel").classList.add("show");
+  document.getElementById("myColor").textContent="سفید";
+  gameArea.classList.add("show");
+  roomInfo.textContent="اتاق ساخته شد: "+result.code;
+  statusText.textContent="کد را برای دوستت بفرست.";
   render();
+  document.getElementById("game").scrollIntoView({behavior:"smooth"});
+ });
+};
+
+document.getElementById("join").onclick=()=>{
+ const code=document.getElementById("joinCode").value.trim();
+ if(!code){roomInfo.textContent="لطفاً کد اتاق را وارد کن.";return;}
+ socket.emit("joinRoom",code,result=>{
+  if(!result||!result.ok){roomInfo.textContent=result?.error||"ورود ناموفق بود.";return;}
+  myColor=result.color;
+  currentCode=result.code;
+  document.getElementById("myColor").textContent=
+   myColor==="b"?"سیاه": "تماشاگر";
+  gameArea.classList.add("show");
+  roomInfo.textContent="وارد اتاق "+result.code+" شدی.";
+  statusText.textContent=myColor==="spectator"?"در حال تماشای بازی.":"به مسابقه خوش آمدی!";
+  render();
+  document.getElementById("game").scrollIntoView({behavior:"smooth"});
+ });
+};
+
+document.getElementById("copyCode").onclick=()=>{
+ if(currentCode&&navigator.clipboard){
+  navigator.clipboard.writeText(currentCode).then(()=>{
+   document.getElementById("copyCode").textContent="کپی شد ✓";
+  });
+ }
+};
+
+socket.on("gameState",state=>{
+ if(!state||!state.fen)return;
+ game.load(state.fen);
+ selected=null;targets=[];
+ render();
+ if(state.gameOver){
+  statusText.textContent=state.result==="checkmate"?"کیش و مات!":"بازی به پایان رسید.";
+ }else{
+  statusText.textContent="بازی در جریان است.";
+ }
+});
+
+socket.on("playerDisconnected",()=>{
+ statusText.textContent="ارتباط یکی از بازیکنان قطع شد.";
+});
+
+render();
 </script>
 </body>
 </html>
