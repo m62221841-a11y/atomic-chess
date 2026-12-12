@@ -1,0 +1,227 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>شطرنج اتمی</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #101522;
+      color: white;
+      font-family: Tahoma, sans-serif;
+      text-align: center;
+      padding: 22px 12px;
+    }
+    h1 { color: #f5c451; margin-bottom: 8px; }
+    .panel {
+      max-width: 520px;
+      margin: 18px auto;
+      background: #1b2536;
+      padding: 16px;
+      border-radius: 14px;
+    }
+    button, input {
+      padding: 11px;
+      margin: 5px;
+      border: 0;
+      border-radius: 8px;
+      font-size: 15px;
+    }
+    button {
+      background: #e8b94f;
+      color: #172033;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    input { width: 145px; }
+    #board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      width: min(92vw, 480px);
+      margin: 18px auto;
+      border: 5px solid #29364b;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .square {
+      aspect-ratio: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(25px, 8vw, 48px);
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+    }
+    .light { background: #eee3cb; color: #182033; }
+    .dark { background: #77916e; color: #101522; }
+    .selected { background: #e5c34b !important; }
+    .target::after {
+      content: "";
+      position: absolute;
+      width: 22%;
+      height: 22%;
+      border-radius: 50%;
+      background: #263b25aa;
+    }
+    #status { color: #f5d477; min-height: 24px; }
+    #roomInfo { color: #a9c5ff; }
+    .small { color: #b7c1d2; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>♟ شطرنج اتمی</h1>
+  <p class="small">بازی آنلاین با دوستان</p>
+
+  <div class="panel">
+    <button id="create">ساخت اتاق جدید</button>
+    <br>
+    <input id="roomCode" placeholder="کد اتاق">
+    <button id="join">ورود به اتاق</button>
+    <p id="roomInfo">هنوز وارد اتاقی نشده‌ای.</p>
+    <p id="status">برای شروع یک اتاق بساز یا وارد اتاق دوستت شو.</p>
+  </div>
+
+  <div id="board"></div>
+
+  <div class="panel">
+    <p id="turn">منتظر شروع بازی...</p>
+    <p class="small">برای حرکت، مهره را انتخاب کن و خانه مقصد را بزن.</p>
+  </div>
+
+<script>
+  const socket = io();
+  const game = new Chess();
+  const board = document.getElementById("board");
+  const statusText = document.getElementById("status");
+  const roomInfo = document.getElementById("roomInfo");
+  const turnText = document.getElementById("turn");
+
+  let myColor = "spectator";
+  let selected = null;
+  let targets = [];
+
+  const symbols = {
+    wk:"♔", wq:"♕", wr:"♖", wb:"♗", wn:"♘", wp:"♙",
+    bk:"♚", bq:"♛", br:"♜", bb:"♝", bn:"♞", bp:"♟"
+  };
+
+  function render() {
+    board.innerHTML = "";
+    const files = "abcdefgh";
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const square = files[c] + (8-r);
+        const piece = game.get(square);
+        const cell = document.createElement("div");
+
+        cell.className = "square " + ((r+c)%2 ? "dark" : "light");
+        if (selected === square) cell.classList.add("selected");
+        if (targets.includes(square)) cell.classList.add("target");
+        if (piece) cell.textContent = symbols[piece.color + piece.type];
+
+        cell.addEventListener("click", () => clickSquare(square));
+        board.appendChild(cell);
+      }
+    }
+
+    turnText.textContent = game.isGameOver()
+      ? "بازی تمام شده است."
+      : "نوبت " + (game.turn() === "w" ? "سفید" : "سیاه");
+  }
+
+  function clickSquare(square) {
+    if (myColor === "spectator") {
+      statusText.textContent = "تماشاگر هستی و نمی‌توانی حرکت کنی.";
+      return;
+    }
+
+    if (game.turn() !== myColor) {
+      statusText.textContent = "هنوز نوبت تو نیست.";
+      return;
+    }
+
+    if (selected && targets.includes(square)) {
+      socket.emit("makeMove", {
+        from: selected,
+        to: square,
+        promotion: "q"
+      }, (result) => {
+        if (!result || !result.ok) {
+          statusText.textContent = result?.error || "حرکت انجام نشد.";
+        }
+      });
+      selected = null;
+      targets = [];
+      render();
+      return;
+    }
+
+    const piece = game.get(square);
+    if (piece && piece.color === myColor) {
+      selected = square;
+      targets = game.moves({ square, verbose: true }).map(m => m.to);
+    } else {
+      selected = null;
+      targets = [];
+    }
+    render();
+  }
+
+  document.getElementById("create").onclick = () => {
+    socket.emit("createRoom", (result) => {
+      if (!result.ok) return;
+      myColor = result.color;
+      roomInfo.textContent = "کد اتاق تو: " + result.code + " | رنگ: سفید";
+      statusText.textContent = "کد را برای دوستت بفرست.";
+    });
+  };
+
+  document.getElementById("join").onclick = () => {
+    const code = document.getElementById("roomCode").value.trim();
+    if (!code) {
+      statusText.textContent = "اول کد اتاق را وارد کن.";
+      return;
+    }
+
+    socket.emit("joinRoom", code, (result) => {
+      if (!result.ok) {
+        statusText.textContent = result.error;
+        return;
+      }
+      myColor = result.color;
+      roomInfo.textContent = "اتاق: " + result.code + " | " +
+        (myColor === "b" ? "سیاه" : "تماشاگر");
+      statusText.textContent = myColor === "spectator"
+        ? "در حال تماشای بازی."
+        : "وارد بازی شدی!";
+    });
+  };
+
+  socket.on("gameState", (state) => {
+    game.load(state.fen);
+    selected = null;
+    targets = [];
+    render();
+
+    if (state.gameOver) {
+      statusText.textContent = state.result === "checkmate"
+        ? "کیش و مات!"
+        : "بازی مساوی شد یا پایان یافت.";
+    }
+  });
+
+  socket.on("playerDisconnected", () => {
+    statusText.textContent = "یکی از بازیکنان ارتباطش قطع شد.";
+  });
+
+  render();
+</script>
+</body>
+</html>
