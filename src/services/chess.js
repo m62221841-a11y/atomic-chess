@@ -82,13 +82,30 @@ function getGameResult(game) {
   };
 }
 
+// تاریخچه کامل با جزئیات هر حرکت
+function getMoveHistory(game) {
+  return game.history({ verbose: true }).map((move, index) => ({
+    number: Math.floor(index / 2) + 1,
+    color: move.color === "w" ? "white" : "black",
+    from: move.from,
+    to: move.to,
+    san: move.san,
+    piece: move.piece,
+    captured: move.captured || null,
+    promotion: move.promotion || null,
+    flags: move.flags
+  }));
+}
+
 function getGameState(game) {
+  const history = getMoveHistory(game);
+
   return {
     fen: game.fen(),
     pgn: game.pgn(),
     turn: game.turn() === "w" ? "white" : "black",
-    history: game.history(),
-    moveCount: game.history().length,
+    history,
+    moveCount: history.length,
     isCheck: game.isCheck(),
     isCheckmate: game.isCheckmate(),
     isStalemate: game.isStalemate(),
@@ -130,11 +147,15 @@ function playMove(game, moveData) {
 
   const from = String(moveData.from || "").toLowerCase();
   const to = String(moveData.to || "").toLowerCase();
+
   const promotion = moveData.promotion
     ? String(moveData.promotion).toLowerCase()
     : undefined;
 
-  if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) {
+  if (
+    !/^[a-h][1-8]$/.test(from) ||
+    !/^[a-h][1-8]$/.test(to)
+  ) {
     throw new Error("خانه شروع یا پایان حرکت معتبر نیست.");
   }
 
@@ -166,25 +187,14 @@ function playMove(game, moveData) {
       state: getGameState(game)
     };
   } catch {
-    throw new Error("این حرکت طبق قوانین شطرنج استاندارد مجاز نیست.");
+    throw new Error(
+      "این حرکت طبق قوانین شطرنج استاندارد مجاز نیست."
+    );
   }
 }
 
 function exportPGN(game) {
   return game.pgn();
-}
-
-function getMoveHistory(game) {
-  return game.history({ verbose: true }).map((move, index) => ({
-    number: Math.floor(index / 2) + 1,
-    color: move.color === "w" ? "white" : "black",
-    from: move.from,
-    to: move.to,
-    san: move.san,
-    piece: move.piece,
-    captured: move.captured || null,
-    promotion: move.promotion || null
-  }));
 }
 
 module.exports = {
