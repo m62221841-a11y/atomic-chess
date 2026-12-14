@@ -58,14 +58,35 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "https://cdn.jsdelivr.net"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
+
+        scriptSrc: [
+          "'self'",
+          "https://cdn.jsdelivr.net",
+          "https://cdnjs.cloudflare.com"
+        ],
+
+        styleSrc: [
+          "'self'",
+          "'unsafe-inline'",
+          "https://fonts.googleapis.com"
+        ],
+
         imgSrc: ["'self'", "data:", "https:"],
+
         connectSrc: ["'self'", "https:", "wss:"],
-        fontSrc: ["'self'", "data:", "https:"],
+
+        fontSrc: [
+          "'self'",
+          "data:",
+          "https://fonts.gstatic.com"
+        ],
+
         mediaSrc: ["'self'", "blob:"],
+
         objectSrc: ["'none'"],
+
         frameAncestors: ["'none'"],
+
         upgradeInsecureRequests:
           NODE_ENV === "production" ? [] : null
       }
