@@ -1,56 +1,13 @@
 
 const express = require("express");
-const router = express.Router();
-
 const { pool } = require("../config/database");
 const { requireAuth } = require("../middleware/auth");
 
-// تعداد نتایج در هر درخواست
-const DEFAULT_LIMIT = 20;
-const MAX_LIMIT = 50;
+const router = express.Router();
 
-function getPagination(query) {
-  const requestedLimit = Number.parseInt(query.limit, 10);
-  const requestedOffset = Number.parseInt(query.offset, 10);
-
-  return {
-    limit: Number.isInteger(requestedLimit)
-      ? Math.min(Math.max(requestedLimit, 1), MAX_LIMIT)
-      : DEFAULT_LIMIT,
-
-    offset: Number.isInteger(requestedOffset)
-      ? Math.max(requestedOffset, 0)
-      : 0
-  };
-}
-
-function publicUser(user) {
-  if (!user) return null;
-
-  return {
-    id: user.id,
-    username: user.username,
-    displayName: user.display_name,
-    avatarUrl: user.avatar_url,
-    bio: user.bio,
-    rating: user.rating,
-    gamesPlayed: user.games_played,
-    gamesWon: user.games_won,
-    gamesLost: user.games_lost,
-    gamesDrawn: user.games_drawn,
-    createdAt: user.created_at
-  };
-}
-
-// -----------------------------
-// جدول رتبه‌بندی
-// GET /api/users/leaderboard
-// -----------------------------
-
+// LEADERBOARD
 router.get("/leaderboard", async (req, res, next) => {
   try {
-    const { limit, offset } = getPagination(req.query);
-
     const result = await pool.query(
       `SELECT
          id,
@@ -64,40 +21,28 @@ router.get("/leaderboard", async (req, res, next) => {
          games_drawn
        FROM users
        WHERE is_banned = FALSE
-       ORDER BY rating DESC, games_won DESC, username ASC
-       LIMIT $1 OFFSET $2`,
-      [limit, offset]
+       ORDER BY rating DESC, games_won DESC
+       LIMIT 50`
     );
 
     res.json({
-      success: true,
-      users: result.rows.map((user, index) => ({
-        rank: offset + index + 1,
-        ...publicUser(user)
-      }))
+      users: result.rows
     });
   } catch (error) {
     next(error);
   }
 });
 
-// -----------------------------
-// جست‌وجوی بازیکن‌ها
-// GET /api/users/search?q=...
-// -----------------------------
-
+// SEARCH PLAYERS
 router.get("/search", requireAuth, async (req, res, next) => {
   try {
     const query = String(req.query.q || "").trim();
 
-    if (query.length < 2) {
+    if (query.length < 2 || query.length > 30) {
       return res.status(400).json({
-        success: false,
-        message: "برای جست‌وجو حداقل دو حرف وارد کن."
+        error: "عبارت جست‌وجو باید بین ۲ تا ۳۰ کاراکتر باشد."
       });
     }
-
-    const { limit } = getPagination(req.query);
 
     const result = await pool.query(
       `SELECT
@@ -109,38 +54,46 @@ router.get("/search", requireAuth, async (req, res, next) => {
          games_played
        FROM users
        WHERE is_banned = FALSE
-         AND id <> $1
          AND (
-           username ILIKE $2
-           OR display_name ILIKE $2
+           username ILIKE $1
+           OR display_name ILIKE $1
          )
        ORDER BY rating DESC
-       LIMIT $3`,
-      [req.user.id, `%${query}%`, limit]
+       LIMIT 20`,
+      [`%${query}%`]
     );
 
     res.json({
-      success: true,
-      users: result.rows.map(publicUser)
+      users: result.rows
     });
   } catch (error) {
     next(error);
   }
 });
 
-// -----------------------------
-// پروفایل خود کاربر
-// GET /api/users/me
-// -----------------------------
+// MY PROFILE
+router.get("/me", requireAuth, async (req, res) => {
+  res.json({
+    user: req.user
+  });
+});
 
-router.get("/me", requireAuth, async (req, res, next) => {
+// PUBLIC PLAYER PROFILE
+router.get("/:username", async (req, res, next) => {
   try {
+    const username = String(req.params.username || "").trim();
+
+    if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+      return res.status(400).json({
+        error: "نام کاربری معتبر نیست."
+      });
+    }
+
     const result = await pool.query(
       `SELECT
          id,
          username,
          display_name,
-         email,
          avatar_url,
          bio,
          rating,
@@ -150,152 +103,85 @@ router.get("/me", requireAuth, async (req, res, next) => {
          games_drawn,
          created_at
        FROM users
-       WHERE id = $1
-         AND is_banned = FALSE`,
-      [req.user.id]
+       WHERE LOWER(username) = LOWER($1)
+         AND is_banned = FALSE
+       LIMIT 1`,
+      [username]
     );
 
-    if (!result.rows[0]) {
+    const user = result.rows[0];
+
+    if (!user) {
       return res.status(404).json({
-        success: false,
-        message: "کاربر پیدا نشد."
+        error: "بازیکن موردنظر پیدا نشد."
       });
     }
 
-    res.json({
-      success: true,
-      user: {
-        ...publicUser(result.rows[0]),
-        email: result.rows[0].email
-      }
-    });
+    res.json({ user });
   } catch (error) {
     next(error);
   }
 });
 
-// -----------------------------
-// تاریخچه بازی‌های کاربر
-// GET /api/users/:username/games
-// -----------------------------
-
+// PLAYER GAME HISTORY
 router.get("/:username/games", async (req, res, next) => {
   try {
     const username = String(req.params.username || "").trim();
 
-    const userResult = await pool.query(
-      `SELECT id, username
-       FROM users
-       WHERE username = $1
-         AND is_banned = FALSE`,
-      [username]
-    );
-
-    const user = userResult.rows[0];
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "کاربر پیدا نشد."
+    if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+      return res.status(400).json({
+        error: "نام کاربری معتبر نیست."
       });
     }
 
-    const { limit, offset } = getPagination(req.query);
+    const userResult = await pool.query(
+      `SELECT id
+       FROM users
+       WHERE LOWER(username) = LOWER($1)
+         AND is_banned = FALSE
+       LIMIT 1`,
+      [username]
+    );
+
+    if (!userResult.rows[0]) {
+      return res.status(404).json({
+        error: "بازیکن موردنظر پیدا نشد."
+      });
+    }
+
+    const userId = userResult.rows[0].id;
 
     const gamesResult = await pool.query(
       `SELECT
          g.id,
          g.result,
-         g.status,
+         g.time_control,
+         g.pgn,
          g.started_at,
          g.ended_at,
-         g.white_player_id,
-         g.black_player_id,
-         white.username AS white_username,
-         white.display_name AS white_display_name,
-         black.username AS black_username,
-         black.display_name AS black_display_name
+         CASE
+           WHEN g.white_player_id = $1 THEN 'white'
+           ELSE 'black'
+         END AS player_color,
+         CASE
+           WHEN g.white_player_id = $1 THEN
+             (SELECT username FROM users WHERE id = g.black_player_id)
+           ELSE
+             (SELECT username FROM users WHERE id = g.white_player_id)
+         END AS opponent_username
        FROM games g
-       LEFT JOIN users white
-         ON white.id = g.white_player_id
-       LEFT JOIN users black
-         ON black.id = g.black_player_id
        WHERE (
          g.white_player_id = $1
          OR g.black_player_id = $1
        )
-       ORDER BY g.started_at DESC NULLS LAST
-       LIMIT $2 OFFSET $3`,
-      [user.id, limit, offset]
+       AND g.status = 'finished'
+       ORDER BY g.ended_at DESC NULLS LAST
+       LIMIT 30`,
+      [userId]
     );
 
     res.json({
-      success: true,
-      games: gamesResult.rows.map((game) => ({
-        id: game.id,
-        result: game.result,
-        status: game.status,
-        startedAt: game.started_at,
-        endedAt: game.ended_at,
-        color:
-          String(game.white_player_id) === String(user.id)
-            ? "white"
-            : "black",
-        opponent:
-          String(game.white_player_id) === String(user.id)
-            ? {
-                username: game.black_username,
-                displayName: game.black_display_name
-              }
-            : {
-                username: game.white_username,
-                displayName: game.white_display_name
-              }
-      }))
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// -----------------------------
-// پروفایل عمومی بازیکن
-// GET /api/users/:username
-// -----------------------------
-
-router.get("/:username", async (req, res, next) => {
-  try {
-    const username = String(req.params.username || "").trim();
-
-    const result = await pool.query(
-      `SELECT
-         id,
-         username,
-         display_name,
-         avatar_url,
-         bio,
-         rating,
-         games_played,
-         games_won,
-         games_lost,
-         games_drawn,
-         created_at
-       FROM users
-       WHERE username = $1
-         AND is_banned = FALSE`,
-      [username]
-    );
-
-    if (!result.rows[0]) {
-      return res.status(404).json({
-        success: false,
-        message: "کاربر پیدا نشد."
-      });
-    }
-
-    res.json({
-      success: true,
-      user: publicUser(result.rows[0])
+      games: gamesResult.rows
     });
   } catch (error) {
     next(error);
