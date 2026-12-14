@@ -1,787 +1,1006 @@
 
-"use strict";
-
 (() => {
+  "use strict";
+
   const params = new URLSearchParams(window.location.search);
-  const roomCode = params.get("room");
+  const roomCode = (params.get("room") || "").trim().toUpperCase();
 
   if (!roomCode) return;
 
-  const socket = window.io ? window.io() : null;
-
-  const state = {
-    chess: null,
-    fen: null,
-    color: "white",
-    selected: null,
-    legalMoves: [],
-    connected: false,
-    gameStarted: false,
-    muted: false,
-    localStream: null,
-    peers: new Map(),
-    voiceMembers: new Set()
+  const PIECES = {
+    wk: "♔", wq: "♕", wr: "♖", wb: "♗", wn: "♘", wp: "♙",
+    bk: "♚", bq: "♛", br: "♜", bb: "♝", bn: "♞", bp: "♟"
   };
 
-  const $ = (selector) => document.querySelector(selector);
+  let socket = null;
+  let playerColor = "white";
+  let currentGame = null;
+  let selectedSquare = null;
+  let legalMoves = [];
+  let chatMessages = [];
+  let localStream = null;
+  let microphoneEnabled = false;
+  let voiceJoined = false;
 
-  function notify(message) {
-    if (window.showToast) {
-      window.showToast(message);
-    } else {
-      console.log(message);
-    }
-  }
+  const peers = new Map();
+  const audioElements = new Map();
 
-  // -----------------------------
-  // Create game screen
-  // -----------------------------
+  const root = document.createElement("div");
+  root.id = "atomic-game-root";
 
-  function createScreen() {
-    document.body.innerHTML = `
-      <main class="game-page">
-        <header class="game-header">
-          <a href="/" class="game-logo">ATOMIC CHESS</a>
-          <span id="connection-status">در حال اتصال...</span>
-          <span>اتاق: ${escapeHTML(roomCode)}</span>
-        </header>
-
-        <section class="game-layout">
-          <div class="board-section">
-            <div class="player-info">
-              <span id="opponent-name">حریف</span>
-              <span id="opponent-clock">--:--</span>
-              <span id="opponent-mic">🎙</span>
-            </div>
-
-            <div id="chess-board" class="chess-board"></div>
-
-            <div class="player-info">
-              <span id="my-name">شما</span>
-              <span id="my-clock">--:--</span>
-              <span id="my-mic">🎙</span>
-            </div>
-
-            <div id="game-message">منتظر شروع بازی...</div>
-
-            <div class="game-controls">
-              <button id="offer-draw">پیشنهاد مساوی</button>
-              <button id="resign-game">تسلیم</button>
-              <button id="flip-board">چرخاندن صفحه</button>
-            </div>
-          </div>
-
-          <aside class="game-sidebar">
-            <section class="game-panel">
-              <h3>حرکت‌ها</h3>
-              <div id="move-history"></div>
-            </section>
-
-            <section class="game-panel">
-              <h3>گفت‌وگوی زنده</h3>
-              <div id="chat-messages"></div>
-              <form id="chat-form">
-                <input id="chat-input" maxlength="500"
-                  placeholder="پیام خود را بنویسید..." autocomplete="off">
-                <button type="submit">ارسال</button>
-              </form>
-            </section>
-
-            <section class="game-panel">
-              <h3>میکروفون</h3>
-              <p id="voice-status">میکروفون خاموش است</p>
-              <button id="mic-button">روشن کردن میکروفون</button>
-              <button id="leave-voice">قطع ارتباط صوتی</button>
-            </section>
-          </aside>
-        </section>
-      </main>
-    `;
+  function addStyles() {
+    if (document.getElementById("atomic-game-styles")) return;
 
     const style = document.createElement("style");
+    style.id = "atomic-game-styles";
+
     style.textContent = `
-      .game-page {
+      #atomic-game-root {
         min-height: 100vh;
-        background: #100d1c;
-        color: #fff;
-        padding: 18px;
+        background: #100d19;
+        color: #f5f1ff;
         font-family: inherit;
+        padding: 20px;
+        box-sizing: border-box;
       }
-      .game-header {
+
+      #atomic-game-root * { box-sizing: border-box; }
+
+      .ag-container {
+        max-width: 1250px;
+        margin: auto;
+      }
+
+      .ag-topbar {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 12px;
+        gap: 15px;
         flex-wrap: wrap;
-        padding: 12px;
-        margin-bottom: 20px;
-        background: #201a31;
-        border-radius: 12px;
+        margin-bottom: 22px;
       }
-      .game-logo {
-        color: #b99aff;
-        font-weight: bold;
-        text-decoration: none;
+
+      .ag-button {
+        border: 0;
+        border-radius: 10px;
+        padding: 11px 16px;
+        color: white;
+        background: #35264d;
+        cursor: pointer;
+        font: inherit;
       }
-      .game-layout {
+
+      .ag-button:hover { filter: brightness(1.2); }
+      .ag-button:disabled { opacity: .5; cursor: not-allowed; }
+
+      .ag-primary { background: #8054d6; }
+      .ag-danger { background: #a93655; }
+      .ag-success { background: #247b5b; }
+
+      .ag-layout {
         display: grid;
-        grid-template-columns: minmax(280px, 650px) minmax(260px, 360px);
-        justify-content: center;
+        grid-template-columns: minmax(280px, 650px) minmax(260px, 1fr);
         gap: 22px;
+        align-items: start;
       }
-      .board-section { min-width: 0; }
-      .player-info {
+
+      .ag-panel {
+        background: #1b1627;
+        border: 1px solid #332944;
+        border-radius: 16px;
+        padding: 16px;
+      }
+
+      .ag-player {
         display: flex;
-        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
         padding: 12px;
-        background: #29213e;
+        background: #241d33;
         border-radius: 10px;
         margin: 8px 0;
       }
-      .chess-board {
+
+      .ag-avatar {
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
         display: grid;
-        grid-template-columns: repeat(8, 1fr);
+        place-items: center;
+        background: #63449b;
+        font-size: 19px;
+      }
+
+      .ag-board {
         width: 100%;
         aspect-ratio: 1;
-        border: 5px solid #352b4d;
-        border-radius: 5px;
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        border: 5px solid #30263f;
+        border-radius: 7px;
         overflow: hidden;
+        touch-action: manipulation;
       }
-      .chess-square {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        position: relative;
+
+      .ag-square {
         border: 0;
+        position: relative;
+        display: grid;
+        place-items: center;
         padding: 0;
-        font-size: clamp(22px, 6vw, 55px);
         cursor: pointer;
+        font-size: clamp(25px, 6vw, 58px);
+        line-height: 1;
         user-select: none;
       }
-      .square-light { background: #e7d8bd; }
-      .square-dark { background: #80669b; }
-      .chess-square.selected { background: #d6c34c; }
-      .chess-square.legal::after {
+
+      .ag-light { background: #e5d8c5; color: #211b29; }
+      .ag-dark { background: #80649a; color: #fff; }
+
+      .ag-square.ag-selected {
+        box-shadow: inset 0 0 0 5px #f5d75e;
+      }
+
+      .ag-square.ag-legal::after {
         content: "";
         position: absolute;
-        width: 23%;
-        height: 23%;
+        width: 22%;
+        height: 22%;
         border-radius: 50%;
-        background: #27203c88;
+        background: #312b3e99;
       }
-      .chess-square.last-move { box-shadow: inset 0 0 0 4px #e8cf55; }
-      .game-controls {
+
+      .ag-square.ag-capture::after {
+        content: "";
+        position: absolute;
+        inset: 4px;
+        border: 5px solid #312b3e99;
+        border-radius: 50%;
+      }
+
+      .ag-square.ag-last {
+        background-image: linear-gradient(#e6d65b55, #e6d65b55);
+      }
+
+      .ag-status {
+        padding: 12px;
+        margin: 12px 0;
+        border-radius: 10px;
+        background: #2a213b;
+        text-align: center;
+      }
+
+      .ag-actions {
         display: flex;
-        flex-wrap: wrap;
         gap: 8px;
-        margin-top: 15px;
+        flex-wrap: wrap;
+        margin-top: 14px;
       }
-      .game-controls button, .game-panel button,
-      #chat-form button {
-        padding: 10px 14px;
-        border: 0;
-        border-radius: 8px;
-        background: #7854b5;
-        color: white;
-        cursor: pointer;
-      }
-      .game-sidebar {
+
+      .ag-side {
         display: flex;
         flex-direction: column;
-        gap: 15px;
+        gap: 16px;
       }
-      .game-panel {
-        background: #201a31;
-        border-radius: 12px;
-        padding: 15px;
-        min-width: 0;
-      }
-      .game-panel h3 { margin-top: 0; }
-      #move-history, #chat-messages {
-        height: 180px;
+
+      .ag-chat-list {
+        height: 280px;
         overflow-y: auto;
-        background: #171323;
-        border-radius: 8px;
-        padding: 10px;
-      }
-      #chat-form {
         display: flex;
-        gap: 6px;
-        margin-top: 8px;
+        flex-direction: column;
+        gap: 9px;
+        padding: 8px 0;
       }
-      #chat-input {
+
+      .ag-chat-message {
+        background: #292139;
+        border-radius: 10px;
+        padding: 9px 11px;
+        overflow-wrap: anywhere;
+      }
+
+      .ag-chat-name {
+        font-size: 12px;
+        color: #c2a5ff;
+        margin-bottom: 4px;
+      }
+
+      .ag-chat-form {
+        display: flex;
+        gap: 7px;
+      }
+
+      .ag-chat-form input {
         flex: 1;
         min-width: 0;
-        padding: 10px;
-        border-radius: 8px;
-        border: 1px solid #55476c;
-        background: #171323;
+        background: #100d19;
         color: white;
+        border: 1px solid #443653;
+        border-radius: 9px;
+        padding: 11px;
+        font: inherit;
       }
-      .chat-message { margin: 7px 0; overflow-wrap: anywhere; }
-      .chat-message strong { color: #c4a8ff; }
-      #game-message {
-        text-align: center;
-        padding: 12px;
-        color: #d8c6ff;
+
+      .ag-muted { color: #b8adc8; font-size: 13px; }
+      .ag-hidden { display: none !important; }
+
+      .ag-move-list {
+        max-height: 180px;
+        overflow-y: auto;
+        font-size: 13px;
+        line-height: 1.8;
+        color: #ddd1f3;
       }
+
+      .ag-error {
+        padding: 14px;
+        background: #54283a;
+        border-radius: 10px;
+        margin: 15px 0;
+      }
+
       @media(max-width: 850px) {
-        .game-layout { grid-template-columns: 1fr; }
-        .game-sidebar { max-width: 650px; width: 100%; margin: auto; }
+        #atomic-game-root { padding: 12px; }
+        .ag-layout { grid-template-columns: 1fr; }
+        .ag-side { display: grid; grid-template-columns: 1fr; }
       }
     `;
+
     document.head.appendChild(style);
   }
 
-  function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, (char) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;"
-    })[char]);
+  function showError(message) {
+    const status = document.getElementById("ag-status");
+    if (status) status.textContent = message;
   }
 
-  // -----------------------------
-  // Chess board
-  // -----------------------------
+  function emitWithAck(event, payload) {
+    return new Promise((resolve) => {
+      if (!socket || !socket.connected) {
+        resolve({ success: false, message: "اتصال به سرور برقرار نیست." });
+        return;
+      }
 
-  const pieces = {
-    w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
-    b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
-  };
+      socket.emit(event, payload, (response) => {
+        resolve(response || { success: false, message: "پاسخی از سرور دریافت نشد." });
+      });
+    });
+  }
+
+  function createScreen() {
+    addStyles();
+
+    root.innerHTML = `
+      <div class="ag-container">
+        <header class="ag-topbar">
+          <div>
+            <h2 style="margin:0">Atomic Chess</h2>
+            <div class="ag-muted">اتاق بازی: <span id="ag-room-code"></span></div>
+          </div>
+          <button class="ag-button" id="ag-home">بازگشت به صفحه اصلی</button>
+        </header>
+
+        <div class="ag-layout">
+          <main class="ag-panel">
+            <div class="ag-player">
+              <div class="ag-avatar">♟</div>
+              <div>
+                <strong id="ag-opponent-name">حریف</strong>
+                <div class="ag-muted" id="ag-opponent-color">بازیکن حریف</div>
+              </div>
+            </div>
+
+            <div class="ag-status" id="ag-status">در حال اتصال به بازی...</div>
+
+            <div class="ag-board" id="ag-board"></div>
+
+            <div class="ag-player">
+              <div class="ag-avatar">♟</div>
+              <div>
+                <strong id="ag-my-name">شما</strong>
+                <div class="ag-muted" id="ag-my-color">بازیکن شما</div>
+              </div>
+            </div>
+
+            <div class="ag-actions">
+              <button class="ag-button" id="ag-draw">پیشنهاد مساوی</button>
+              <button class="ag-button ag-danger" id="ag-resign">تسلیم شدن</button>
+              <button class="ag-button ag-primary" id="ag-mic">روشن کردن میکروفون</button>
+            </div>
+
+            <p class="ag-muted" id="ag-voice-status">گفت‌وگوی صوتی خاموش است.</p>
+          </main>
+
+          <aside class="ag-side">
+            <section class="ag-panel">
+              <h3 style="margin-top:0">چت زنده</h3>
+              <div class="ag-chat-list" id="ag-chat-list"></div>
+              <form class="ag-chat-form" id="ag-chat-form">
+                <input id="ag-chat-input" maxlength="500" placeholder="پیامت رو بنویس..." autocomplete="off">
+                <button class="ag-button ag-primary" type="submit">ارسال</button>
+              </form>
+            </section>
+
+            <section class="ag-panel">
+              <h3 style="margin-top:0">حرکت‌ها</h3>
+              <div class="ag-move-list" id="ag-move-list">هنوز حرکتی ثبت نشده.</div>
+            </section>
+          </aside>
+        </div>
+      </div>
+    `;
+
+    document.body.innerHTML = "";
+    document.body.appendChild(root);
+
+    document.getElementById("ag-room-code").textContent = roomCode;
+
+    document.getElementById("ag-home").addEventListener("click", () => {
+      window.location.href = "/";
+    });
+
+    document.getElementById("ag-draw").addEventListener("click", offerDraw);
+    document.getElementById("ag-resign").addEventListener("click", resign);
+    document.getElementById("ag-mic").addEventListener("click", toggleMicrophone);
+    document.getElementById("ag-chat-form").addEventListener("submit", sendChat);
+  }
+
+  function parseFen(fen) {
+    const rows = String(fen || "").split(" ")[0].split("/");
+    const board = [];
+
+    for (const row of rows) {
+      const squares = [];
+
+      for (const char of row) {
+        if (/\d/.test(char)) {
+          for (let i = 0; i < Number(char); i++) squares.push(null);
+        } else {
+          squares.push(char);
+        }
+      }
+
+      board.push(squares);
+    }
+
+    return board;
+  }
+
+  function squareName(row, col) {
+    return "abcdefgh"[col] + (8 - row);
+  }
 
   function renderBoard() {
-    if (!state.chess) return;
+    if (!currentGame?.fen) return;
 
-    const board = $("#chess-board");
-    if (!board) return;
+    const boardElement = document.getElementById("ag-board");
+    const board = parseFen(currentGame.fen);
 
-    board.innerHTML = "";
+    if (board.length !== 8) return;
 
-    const rows = state.color === "black"
-      ? [..."87654321"]
-      : [..."12345678"].reverse();
+    boardElement.innerHTML = "";
 
-    const files = state.color === "black"
-      ? [..."hgfedcba"]
-      : [..."abcdefgh"];
+    const flipped = playerColor === "black";
+    const lastMove = currentGame.history?.length
+      ? currentGame.history[currentGame.history.length - 1]
+      : null;
 
-    const lastMove = state.chess.history({ verbose: true }).slice(-1)[0];
-
-    rows.forEach((rank, rowIndex) => {
-      files.forEach((file, colIndex) => {
-        const square = file + rank;
-        const piece = state.chess.get(square);
+    for (let displayRow = 0; displayRow < 8; displayRow++) {
+      for (let displayCol = 0; displayCol < 8; displayCol++) {
+        const row = flipped ? 7 - displayRow : displayRow;
+        const col = flipped ? 7 - displayCol : displayCol;
+        const square = squareName(row, col);
+        const piece = board[row]?.[col];
 
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "chess-square";
-        button.classList.add(
-          (rowIndex + colIndex) % 2 === 0
-            ? "square-light"
-            : "square-dark"
-        );
+        button.className = "ag-square " +
+          ((row + col) % 2 === 0 ? "ag-light" : "ag-dark");
 
-        if (state.selected === square) {
-          button.classList.add("selected");
-        }
-
-        if (state.legalMoves.includes(square)) {
-          button.classList.add("legal");
-        }
-
-        if (lastMove && (lastMove.from === square || lastMove.to === square)) {
-          button.classList.add("last-move");
-        }
+        button.dataset.square = square;
+        button.setAttribute("aria-label", square);
 
         if (piece) {
-          button.textContent = pieces[piece.color][piece.type];
+          const color = piece === piece.toUpperCase() ? "w" : "b";
+          const key = color + piece.toLowerCase();
+          button.textContent = PIECES[key] || "";
         }
 
-        button.setAttribute("aria-label", square);
+        if (selectedSquare === square) {
+          button.classList.add("ag-selected");
+        }
+
+        if (legalMoves.some((move) => move.to === square)) {
+          button.classList.add(piece ? "ag-capture" : "ag-legal");
+        }
+
+        if (
+          lastMove &&
+          (lastMove.from === square || lastMove.to === square)
+        ) {
+          button.classList.add("ag-last");
+        }
+
         button.addEventListener("click", () => selectSquare(square));
-
-        board.appendChild(button);
-      });
-    });
-
-    renderHistory();
+        boardElement.appendChild(button);
+      }
+    }
   }
 
-  function selectSquare(square) {
-    if (!state.chess || !state.connected) return;
+  async function selectSquare(square) {
+    if (!currentGame || currentGame.result?.finished) return;
 
-    if (state.chess.isGameOver()) return;
+    const turn = currentGame.turn === "w" || currentGame.turn === "white"
+      ? "white"
+      : "black";
 
-    if (state.chess.turn() !== (state.color === "white" ? "w" : "b")) {
-      notify("نوبت شما نیست");
+    if (turn !== playerColor) {
+      showError("الان نوبت حریف است.");
       return;
     }
 
-    if (state.selected && state.legalMoves.includes(square)) {
-      sendMove(state.selected, square);
-      state.selected = null;
-      state.legalMoves = [];
+    if (selectedSquare) {
+      const targetMove = legalMoves.find((move) => move.to === square);
+
+      if (targetMove) {
+        await makeMove(selectedSquare, square, targetMove);
+        return;
+      }
+    }
+
+    const piece = parseFen(currentGame.fen)
+      [8 - Number(square[1])]?.["abcdefgh".indexOf(square[0])];
+
+    if (!piece) {
+      selectedSquare = null;
+      legalMoves = [];
       renderBoard();
       return;
     }
 
-    const piece = state.chess.get(square);
+    const pieceIsWhite = piece === piece.toUpperCase();
 
-    if (!piece || piece.color !== state.chess.turn()) {
-      state.selected = null;
-      state.legalMoves = [];
+    if ((pieceIsWhite && playerColor !== "white") ||
+        (!pieceIsWhite && playerColor !== "black")) {
+      selectedSquare = null;
+      legalMoves = [];
       renderBoard();
       return;
     }
 
-    state.selected = square;
-    state.legalMoves = state.chess.moves({
-      square,
-      verbose: true
-    }).map(move => move.to);
+    selectedSquare = square;
+
+    const response = await emitWithAck("game:legal-moves", {
+      roomCode,
+      square
+    });
+
+    if (!response.success) {
+      showError(response.message || "دریافت حرکت‌های مجاز ناموفق بود.");
+      legalMoves = [];
+    } else {
+      legalMoves = response.moves || [];
+    }
 
     renderBoard();
   }
 
-  function sendMove(from, to) {
-    if (!socket) return;
+  async function makeMove(from, to, move) {
+    let promotion = move.promotion;
 
-    const piece = state.chess.get(from);
-    let promotion;
+    const destinationPiece = move.piece;
+    const isPawnPromotion =
+      move.flags?.includes("p") ||
+      (from[1] === "7" && to[1] === "8") ||
+      (from[1] === "2" && to[1] === "1");
 
-    if (piece && piece.type === "p" &&
-        (to.endsWith("8") || to.endsWith("1"))) {
-      promotion = prompt(
-        "نوع مهره برای ارتقا را انتخاب کنید: q, r, b, n",
+    if (isPawnPromotion) {
+      promotion = window.prompt(
+        "مهره ارتقا را انتخاب کن: q (وزیر)، r (رخ)، b (فیل)، n (اسب)",
         "q"
       );
 
-      promotion = String(promotion || "q").toLowerCase();
+      if (!promotion) return;
+
+      promotion = promotion.toLowerCase();
 
       if (!["q", "r", "b", "n"].includes(promotion)) {
-        promotion = "q";
+        showError("انتخاب مهره معتبر نیست.");
+        return;
       }
     }
 
-    socket.emit("game:move", {
+    const response = await emitWithAck("game:move", {
       roomCode,
       from,
       to,
       promotion
     });
+
+    if (!response.success) {
+      showError(response.message || "حرکت انجام نشد.");
+      return;
+    }
+
+    selectedSquare = null;
+    legalMoves = [];
   }
 
-  function renderHistory() {
-    const container = $("#move-history");
-    if (!container || !state.chess) return;
+  function renderMoves() {
+    const element = document.getElementById("ag-move-list");
+    if (!element) return;
 
-    const history = state.chess.history();
+    const history = currentGame?.history || [];
 
-    container.textContent = "";
+    if (!history.length) {
+      element.textContent = "هنوز حرکتی ثبت نشده.";
+      return;
+    }
+
+    const lines = [];
 
     for (let i = 0; i < history.length; i += 2) {
-      const line = document.createElement("div");
-      line.textContent =
-        `${Math.floor(i / 2) + 1}. ${history[i]} ${history[i + 1] || ""}`;
-      container.appendChild(line);
+      const white = history[i]?.san || "";
+      const black = history[i + 1]?.san || "";
+
+      lines.push(`${Math.floor(i / 2) + 1}. ${white} ${black}`);
     }
 
-    container.scrollTop = container.scrollHeight;
+    element.textContent = lines.join(" | ");
   }
 
-  // -----------------------------
-  // Game state
-  // -----------------------------
+  function updateGame(state) {
+    if (!state) return;
 
-  function applyGameState(data) {
-    const game = data.game || data.state || data;
-
-    if (game.fen) {
-      try {
-        state.chess = new window.Chess(game.fen);
-        state.fen = game.fen;
-      } catch (error) {
-        console.error("Invalid FEN:", error);
-        return;
-      }
-    } else if (!state.chess) {
-      state.chess = new window.Chess();
-    }
-
-    if (data.color) {
-      state.color = data.color;
-    }
-
-    state.gameStarted = true;
+    currentGame = state;
+    selectedSquare = null;
+    legalMoves = [];
 
     renderBoard();
+    renderMoves();
 
-    const message = $("#game-message");
+    const status = document.getElementById("ag-status");
+    const turn = state.turn === "w" || state.turn === "white"
+      ? "white"
+      : "black";
 
-    if (state.chess.isCheckmate()) {
-      message.textContent = "کیش و مات!";
-    } else if (state.chess.isDraw()) {
-      message.textContent = "بازی مساوی شد";
-    } else if (state.chess.isCheck()) {
-      message.textContent = "کیش!";
+    if (state.result?.finished) {
+      status.textContent = "بازی به پایان رسید.";
+    } else if (turn === playerColor) {
+      status.textContent = "نوبت شماست.";
     } else {
-      message.textContent = "بازی در جریان است";
+      status.textContent = "نوبت حریف است.";
+    }
+
+    if (state.isCheck) {
+      status.textContent += " شاه در کیش است!";
     }
   }
 
-  // -----------------------------
-  // Socket connection
-  // -----------------------------
+  async function offerDraw() {
+    const response = await emitWithAck("game:offer-draw", { roomCode });
+    showError(response.success ? "پیشنهاد مساوی ارسال شد." : response.message);
+  }
 
-  function setupSocket() {
-    if (!socket) {
-      notify("ارتباط با سرور برقرار نشد");
+  async function resign() {
+    if (!window.confirm("مطمئنی می‌خوای تسلیم بشی؟")) return;
+
+    const response = await emitWithAck("game:resign", { roomCode });
+
+    if (!response.success) {
+      showError(response.message || "تسلیم شدن انجام نشد.");
+    }
+  }
+
+  function finishGame(data) {
+    const status = document.getElementById("ag-status");
+    if (!status) return;
+
+    const messages = {
+      "1-0": "بازی تمام شد؛ سفید برنده شد.",
+      "0-1": "بازی تمام شد؛ سیاه برنده شد.",
+      "1/2-1/2": "بازی با نتیجه مساوی تمام شد.",
+      white_win: "بازی تمام شد؛ سفید برنده شد.",
+      black_win: "بازی تمام شد؛ سیاه برنده شد.",
+      draw: "بازی با نتیجه مساوی تمام شد."
+    };
+
+    status.textContent = messages[data?.result] || "بازی به پایان رسید.";
+    document.getElementById("ag-draw").disabled = true;
+    document.getElementById("ag-resign").disabled = true;
+  }
+
+  function appendChatMessage(data) {
+    if (!data || !data.message) return;
+
+    if (chatMessages.some((item) => String(item.id) === String(data.id))) {
       return;
     }
 
-    socket.on("connect", () => {
-      state.connected = true;
-      $("#connection-status").textContent = "متصل";
-      socket.emit("game:join", { roomCode });
-      socket.emit("chat:history", { roomCode });
-    });
+    chatMessages.push(data);
 
-    socket.on("disconnect", () => {
-      state.connected = false;
-      $("#connection-status").textContent = "ارتباط قطع شد";
-    });
+    const list = document.getElementById("ag-chat-list");
+    if (!list) return;
 
-    socket.on("game:state", applyGameState);
+    const message = document.createElement("div");
+    message.className = "ag-chat-message";
 
-    socket.on("game:update", applyGameState);
+    const name = document.createElement("div");
+    name.className = "ag-chat-name";
+    name.textContent = data.displayName || data.username || "بازیکن";
 
-    socket.on("game:error", (data) => {
-      notify(data.message || "خطا در بازی");
-    });
+    const text = document.createElement("div");
+    text.textContent = data.message;
 
-    socket.on("game:draw-offer", () => {
-      const accepted = confirm("حریف پیشنهاد مساوی داده است. قبول می‌کنی؟");
-
-      socket.emit("game:draw-response", {
-        roomCode,
-        accept: accepted
-      });
-    });
-
-    socket.on("game:ended", (data) => {
-      $("#game-message").textContent =
-        data.message || "بازی به پایان رسید";
-    });
-
-    socket.on("chat:history", (messages) => {
-      const list = Array.isArray(messages)
-        ? messages
-        : messages.messages || [];
-
-      list.forEach(addChatMessage);
-    });
-
-    socket.on("chat:message", addChatMessage);
-
-    socket.on("chat:new", addChatMessage);
-
-    socket.on("voice:joined", handleVoiceJoined);
-    socket.on("voice:signal", handleVoiceSignal);
-    socket.on("voice:left", handleVoiceLeft);
-    socket.on("voice:member-muted", handleVoiceMuted);
+    message.append(name, text);
+    list.appendChild(message);
+    list.scrollTop = list.scrollHeight;
   }
 
-  // -----------------------------
-  // Chat
-  // -----------------------------
+  async function loadChatHistory() {
+    const response = await emitWithAck("chat:history", { roomCode });
 
-  function addChatMessage(message) {
+    if (response.success && Array.isArray(response.messages)) {
+      chatMessages = [];
+      document.getElementById("ag-chat-list").innerHTML = "";
+
+      response.messages.forEach(appendChatMessage);
+    }
+  }
+
+  async function sendChat(event) {
+    event.preventDefault();
+
+    const input = document.getElementById("ag-chat-input");
+    const message = input.value.trim();
+
     if (!message) return;
 
-    const container = $("#chat-messages");
-    if (!container) return;
-
-    const row = document.createElement("div");
-    row.className = "chat-message";
-
-    const name = document.createElement("strong");
-    name.textContent =
-      message.display_name || message.username || "بازیکن";
-
-    const text = document.createElement("span");
-    text.textContent = `: ${message.message || message.content || ""}`;
-
-    row.append(name, text);
-    container.appendChild(row);
-    container.scrollTop = container.scrollHeight;
-  }
-
-  function setupChat() {
-    $("#chat-form").addEventListener("submit", (event) => {
-      event.preventDefault();
-
-      const input = $("#chat-input");
-      const message = input.value.trim();
-
-      if (!message || !socket || !state.connected) return;
-
-      socket.emit("chat:send", {
-        roomCode,
-        message
-      });
-
-      input.value = "";
-    });
-  }
-
-  // -----------------------------
-  // Draw and resign
-  // -----------------------------
-
-  function setupGameControls() {
-    $("#offer-draw").addEventListener("click", () => {
-      socket.emit("game:draw-offer", { roomCode });
-      notify("پیشنهاد مساوی ارسال شد");
-    });
-
-    $("#resign-game").addEventListener("click", () => {
-      if (!confirm("آیا مطمئنی که می‌خواهی تسلیم شوی؟")) return;
-
-      socket.emit("game:resign", { roomCode });
-    });
-
-    $("#flip-board").addEventListener("click", () => {
-      state.color = state.color === "white" ? "black" : "white";
-      renderBoard();
-    });
-  }
-
-  // -----------------------------
-  // Voice / WebRTC
-  // -----------------------------
-
-  const rtcConfig = {
-    iceServers: [
-      { urls: "stun:stun.l.google.com:19302" }
-    ]
-  };
-
-  async function enableMicrophone() {
-    if (!navigator.mediaDevices ||
-        !navigator.mediaDevices.getUserMedia) {
-      notify("مرورگر از میکروفون پشتیبانی نمی‌کند");
-      return;
-    }
-
-    try {
-      state.localStream =
-        await navigator.mediaDevices.getUserMedia({ audio: true });
-
-      state.muted = false;
-
-      $("#mic-button").textContent = "خاموش کردن میکروفون";
-      $("#voice-status").textContent = "میکروفون روشن است";
-
-      socket.emit("voice:join", { roomCode });
-      socket.emit("voice:mute", {
-        roomCode,
-        muted: false
-      });
-    } catch (error) {
-      notify("دسترسی به میکروفون داده نشد");
-      console.error(error);
-    }
-  }
-
-  function toggleMicrophone() {
-    if (!state.localStream) {
-      enableMicrophone();
-      return;
-    }
-
-    state.muted = !state.muted;
-
-    state.localStream.getAudioTracks().forEach(track => {
-      track.enabled = !state.muted;
-    });
-
-    $("#mic-button").textContent = state.muted
-      ? "روشن کردن میکروفون"
-      : "خاموش کردن میکروفون";
-
-    $("#voice-status").textContent = state.muted
-      ? "میکروفون خاموش است"
-      : "میکروفون روشن است";
-
-    socket.emit("voice:mute", {
+    const response = await emitWithAck("chat:send", {
       roomCode,
-      muted: state.muted
+      message
+    });
+
+    if (!response.success) {
+      showError(response.message || "ارسال پیام انجام نشد.");
+      return;
+    }
+
+    input.value = "";
+  }
+
+  function setVoiceStatus(message) {
+    const element = document.getElementById("ag-voice-status");
+    if (element) element.textContent = message;
+  }
+
+  async function getMicrophone() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("مرورگر از دسترسی میکروفون پشتیبانی نمی‌کند.");
+    }
+
+    return navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      },
+      video: false
     });
   }
 
-  async function createPeer(peerId) {
-    if (state.peers.has(peerId)) {
-      return state.peers.get(peerId);
+  function createPeerConnection(targetSocketId) {
+    if (peers.has(targetSocketId)) {
+      return peers.get(targetSocketId);
     }
 
-    const peer = new RTCPeerConnection(rtcConfig);
-
-    state.localStream?.getTracks().forEach(track => {
-      peer.addTrack(track, state.localStream);
+    const peer = new RTCPeerConnection({
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" }
+      ]
     });
+
+    if (localStream) {
+      localStream.getTracks().forEach((track) => {
+        peer.addTrack(track, localStream);
+      });
+    }
 
     peer.onicecandidate = (event) => {
       if (event.candidate) {
         socket.emit("voice:signal", {
-          roomCode,
-          target: peerId,
-          signal: { candidate: event.candidate }
+          target: targetSocketId,
+          signal: {
+            candidate: event.candidate
+          }
         });
       }
     };
 
     peer.ontrack = (event) => {
-      let audio = document.getElementById(`voice-${peerId}`);
+      let audio = audioElements.get(targetSocketId);
 
       if (!audio) {
         audio = document.createElement("audio");
-        audio.id = `voice-${peerId}`;
         audio.autoplay = true;
+        audio.playsInline = true;
+        audioElements.set(targetSocketId, audio);
         document.body.appendChild(audio);
       }
 
       audio.srcObject = event.streams[0];
+      audio.play().catch(() => {});
     };
 
-    state.peers.set(peerId, peer);
+    peer.onconnectionstatechange = () => {
+      if (peer.connectionState === "failed" ||
+          peer.connectionState === "closed") {
+        closePeer(targetSocketId);
+      }
+    };
+
+    peers.set(targetSocketId, peer);
     return peer;
   }
 
-  async function handleVoiceJoined(data) {
-    const peerId = data.socketId || data.peerId;
-    if (!peerId || peerId === socket.id) return;
-
-    state.voiceMembers.add(peerId);
-
-    if (!state.localStream) return;
-
-    const peer = await createPeer(peerId);
+  async function sendOffer(targetSocketId) {
+    const peer = createPeerConnection(targetSocketId);
     const offer = await peer.createOffer();
 
     await peer.setLocalDescription(offer);
 
     socket.emit("voice:signal", {
-      roomCode,
-      target: peerId,
+      target: targetSocketId,
       signal: { description: peer.localDescription }
     });
   }
 
   async function handleVoiceSignal(data) {
-    const peerId = data.from || data.senderId;
-    if (!peerId || peerId === socket.id) return;
+    if (!data?.from || !data.signal) return;
 
-    const peer = await createPeer(peerId);
-    const signal = data.signal || {};
+    try {
+      const peer = createPeerConnection(data.from);
+      const signal = data.signal;
 
-    if (signal.description) {
-      await peer.setRemoteDescription(signal.description);
+      if (signal.description) {
+        await peer.setRemoteDescription(signal.description);
 
-      if (signal.description.type === "offer") {
-        const answer = await peer.createAnswer();
-        await peer.setLocalDescription(answer);
+        if (signal.description.type === "offer") {
+          const answer = await peer.createAnswer();
+          await peer.setLocalDescription(answer);
 
-        socket.emit("voice:signal", {
-          roomCode,
-          target: peerId,
-          signal: { description: peer.localDescription }
-        });
+          socket.emit("voice:signal", {
+            target: data.from,
+            signal: { description: peer.localDescription }
+          });
+        }
       }
-    }
 
-    if (signal.candidate) {
-      try {
+      if (signal.candidate) {
         await peer.addIceCandidate(signal.candidate);
-      } catch (error) {
-        console.error("ICE candidate error:", error);
       }
+    } catch (error) {
+      console.error("Voice signal error:", error);
     }
   }
 
-  function handleVoiceLeft(data) {
-    const peerId = data.socketId || data.peerId;
-    if (!peerId) return;
+  async function joinVoice() {
+    try {
+      if (!localStream) {
+        localStream = await getMicrophone();
+      }
 
-    state.peers.get(peerId)?.close();
-    state.peers.delete(peerId);
-    state.voiceMembers.delete(peerId);
+      localStream.getAudioTracks().forEach((track) => {
+        track.enabled = true;
+      });
 
-    document.getElementById(`voice-${peerId}`)?.remove();
+      const response = await emitWithAck("voice:join", { roomCode });
+
+      if (!response.success) {
+        throw new Error(response.message || "ورود به گفت‌وگوی صوتی ناموفق بود.");
+      }
+
+      voiceJoined = true;
+      microphoneEnabled = true;
+
+      document.getElementById("ag-mic").textContent = "خاموش کردن میکروفون";
+      setVoiceStatus("میکروفون روشن است.");
+
+      for (const participant of response.participants || []) {
+        if (participant.socketId) {
+          await sendOffer(participant.socketId);
+        }
+      }
+    } catch (error) {
+      if (localStream) {
+        localStream.getTracks().forEach((track) => track.stop());
+        localStream = null;
+      }
+
+      setVoiceStatus(error.message || "فعال‌سازی میکروفون ناموفق بود.");
+    }
   }
 
-  function handleVoiceMuted(data) {
-    const peerId = data.socketId || data.peerId;
-    if (!peerId) return;
+  async function leaveVoice() {
+    if (socket && voiceJoined) {
+      await emitWithAck("voice:leave", {});
+    }
 
-    console.log("Microphone status:", peerId, data.muted);
+    peers.forEach((peer) => peer.close());
+    peers.clear();
+
+    audioElements.forEach((audio) => {
+      audio.srcObject = null;
+      audio.remove();
+    });
+    audioElements.clear();
+
+    if (localStream) {
+      localStream.getTracks().forEach((track) => track.stop());
+      localStream = null;
+    }
+
+    voiceJoined = false;
+    microphoneEnabled = false;
+
+    const button = document.getElementById("ag-mic");
+    if (button) button.textContent = "روشن کردن میکروفون";
+
+    setVoiceStatus("گفت‌وگوی صوتی خاموش است.");
   }
 
-  function leaveVoice() {
-    socket.emit("voice:leave", { roomCode });
+  function closePeer(socketId) {
+    const peer = peers.get(socketId);
 
-    state.localStream?.getTracks().forEach(track => track.stop());
-    state.localStream = null;
+    if (peer) {
+      peer.close();
+      peers.delete(socketId);
+    }
 
-    state.peers.forEach(peer => peer.close());
-    state.peers.clear();
+    const audio = audioElements.get(socketId);
 
-    document.querySelectorAll("audio[id^='voice-']")
-      .forEach(audio => audio.remove());
-
-    $("#mic-button").textContent = "روشن کردن میکروفون";
-    $("#voice-status").textContent = "ارتباط صوتی قطع شد";
+    if (audio) {
+      audio.srcObject = null;
+      audio.remove();
+      audioElements.delete(socketId);
+    }
   }
 
-  // -----------------------------
-  // Start
-  // -----------------------------
-
-  function initialize() {
-    if (!window.Chess) {
-      notify("کتابخانه شطرنج بارگذاری نشده است");
+  async function toggleMicrophone() {
+    if (!voiceJoined) {
+      await joinVoice();
       return;
     }
 
-    createScreen();
+    microphoneEnabled = !microphoneEnabled;
 
-    state.chess = new window.Chess();
+    localStream?.getAudioTracks().forEach((track) => {
+      track.enabled = microphoneEnabled;
+    });
 
-    setupSocket();
-    setupChat();
-    setupGameControls();
+    await emitWithAck("voice:mute", {
+      muted: !microphoneEnabled
+    });
 
-    $("#mic-button").addEventListener("click", toggleMicrophone);
-    $("#leave-voice").addEventListener("click", leaveVoice);
+    document.getElementById("ag-mic").textContent =
+      microphoneEnabled ? "خاموش کردن میکروفون" : "روشن کردن میکروفون";
 
-    renderBoard();
+    setVoiceStatus(
+      microphoneEnabled ? "میکروفون روشن است." : "میکروفون خاموش است."
+    );
   }
+
+  function setupSocketEvents() {
+    socket.on("game:updated", (data) => {
+      updateGame(data.game);
+    });
+
+    socket.on("game:finished", finishGame);
+
+    socket.on("game:draw-offered", async () => {
+      const accept = window.confirm("حریف پیشنهاد مساوی داده است. قبول می‌کنی؟");
+
+      const response = await emitWithAck("game:respond-draw", {
+        roomCode,
+        accept
+      });
+
+      if (!response.success) showError(response.message);
+    });
+
+    socket.on("game:draw-declined", () => {
+      showError("حریف پیشنهاد مساوی را رد کرد.");
+    });
+
+    socket.on("game:player-connected", () => {
+      showError("حریف به بازی متصل شد.");
+    });
+
+    socket.on("game:player-disconnected", () => {
+      showError("اتصال حریف قطع شد.");
+    });
+
+    socket.on("chat:message", appendChatMessage);
+
+    socket.on("chat:history", (data) => {
+      if (Array.isArray(data.messages)) {
+        chatMessages = [];
+        document.getElementById("ag-chat-list").innerHTML = "";
+        data.messages.forEach(appendChatMessage);
+      }
+    });
+
+    socket.on("voice:signal", handleVoiceSignal);
+
+    socket.on("voice:participant-joined", () => {
+      setVoiceStatus("بازیکن دیگری وارد گفت‌وگوی صوتی شد.");
+    });
+
+    socket.on("voice:participant-left", () => {
+      setVoiceStatus("یکی از بازیکنان از گفت‌وگوی صوتی خارج شد.");
+    });
+
+    socket.on("voice:mute-changed", (data) => {
+      if (data.userId !== undefined) {
+        setVoiceStatus(
+          data.muted
+            ? "میکروفون یکی از بازیکنان خاموش شد."
+            : "میکروفون یکی از بازیکنان روشن شد."
+        );
+      }
+    });
+  }
+
+  async function startGame() {
+    if (typeof window.io !== "function") {
+      showError("کتابخانه اتصال به سرور بارگذاری نشده است.");
+      return;
+    }
+
+    socket = window.io();
+    setupSocketEvents();
+
+    socket.on("connect", async () => {
+      const response = await emitWithAck("game:join", { roomCode });
+
+      if (!response.success) {
+        showError(response.message || "ورود به بازی انجام نشد.");
+        return;
+      }
+
+      playerColor = response.color;
+      updateGame(response.game);
+
+      document.getElementById("ag-my-color").textContent =
+        playerColor === "white" ? "مهره سفید" : "مهره سیاه";
+
+      document.getElementById("ag-opponent-color").textContent =
+        playerColor === "white" ? "مهره سیاه" : "مهره سفید";
+
+      loadChatHistory();
+    });
+
+    socket.on("connect_error", () => {
+      showError("اتصال به سرور برقرار نشد. صفحه را دوباره بارگذاری کن.");
+    });
+
+    socket.on("disconnect", () => {
+      showError("اتصال به سرور قطع شد. در حال تلاش برای اتصال مجدد...");
+    });
+  }
+
+  createScreen();
+  startGame();
 
   window.addEventListener("beforeunload", () => {
-    leaveVoice();
+    if (socket && voiceJoined) {
+      socket.emit("voice:leave");
+    }
+
+    if (localStream) {
+      localStream.getTracks().forEach((track) => track.stop());
+    }
+
+    peers.forEach((peer) => peer.close());
   });
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initialize);
-  } else {
-    initialize();
-  }
-
-  window.AtomicGame = {
-    getRoomCode: () => roomCode,
-    getGameState: () => state.chess?.fen(),
-    leaveVoice
-  };
 })();
