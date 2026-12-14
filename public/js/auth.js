@@ -7,7 +7,8 @@
   const state = {
     currentUser: null,
     isLoggedIn: false,
-    mode: "login"
+    mode: "login",
+    submitting: false
   };
 
   const $ = (id) => document.getElementById(id);
@@ -55,6 +56,7 @@
 
     modal.classList.remove("active");
     modal.classList.add("hidden");
+    modal.setAttribute("aria-hidden", "true");
   }
 
   function openAuthModal(mode = "login") {
@@ -106,6 +108,7 @@
     if (modal) {
       modal.classList.remove("hidden");
       modal.classList.add("active");
+      modal.setAttribute("aria-hidden", "false");
     }
   }
 
@@ -179,6 +182,8 @@
   async function handleAuthSubmit(event) {
     event.preventDefault();
 
+    if (state.submitting) return;
+
     const submit = $("auth-submit-button");
     const username = $("auth-username")?.value.trim();
     const password = $("auth-password")?.value || "";
@@ -191,6 +196,9 @@
     }
 
     const originalText = submit?.textContent;
+    const submittedMode = state.mode;
+
+    state.submitting = true;
 
     if (submit) {
       submit.disabled = true;
@@ -200,7 +208,7 @@
     try {
       let data;
 
-      if (state.mode === "login") {
+      if (submittedMode === "login") {
         data = await apiRequest("/login", {
           method: "POST",
           body: {
@@ -229,14 +237,16 @@
       }
 
       if (!user) {
-        throw new Error("ورود انجام شد اما اطلاعات کاربر دریافت نشد");
+        throw new Error(
+          "ورود انجام شد اما اطلاعات کاربر دریافت نشد"
+        );
       }
 
       closeAuthModal();
       $("auth-form")?.reset();
 
       notify(
-        state.mode === "login"
+        submittedMode === "login"
           ? "با موفقیت وارد حساب شدید"
           : "حساب کاربری با موفقیت ساخته شد",
         "success"
@@ -247,14 +257,16 @@
           detail: { user }
         })
       );
+
     } catch (error) {
       notify(error.message || "خطا در ورود یا ثبت‌نام", "error");
     } finally {
+      state.submitting = false;
+
       if (submit) {
         submit.disabled = false;
         submit.textContent =
-          originalText ||
-          (state.mode === "login" ? "ورود" : "ثبت‌نام");
+          state.mode === "login" ? "ورود" : "ثبت‌نام";
       }
     }
   }
@@ -281,6 +293,7 @@
           detail: { user: null }
         })
       );
+
     } catch (error) {
       notify(error.message || "خروج از حساب ناموفق بود", "error");
     }
