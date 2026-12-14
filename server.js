@@ -32,15 +32,16 @@ const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 
 if (
-  !SESSION_SECRET ||
-  SESSION_SECRET === "replace_this_with_a_long_random_secret"
+  NODE_ENV === "production" &&
+  (!SESSION_SECRET ||
+    SESSION_SECRET === "replace_this_with_a_long_random_secret")
 ) {
-  if (NODE_ENV === "production") {
-    throw new Error(
-      "SESSION_SECRET must be set to a strong secret in production."
-    );
-  }
+  throw new Error(
+    "SESSION_SECRET must be set to a strong secret in production."
+  );
+}
 
+if (NODE_ENV !== "production" && !SESSION_SECRET) {
   console.warn(
     "WARNING: Set a private SESSION_SECRET in your local .env file."
   );
@@ -52,6 +53,7 @@ if (NODE_ENV === "production") {
 
 app.disable("x-powered-by");
 
+// Security headers
 app.use(
   helmet({
     crossOriginEmbedderPolicy: false,
@@ -71,20 +73,30 @@ app.use(
           "https://fonts.googleapis.com"
         ],
 
-        imgSrc: ["'self'", "data:", "https:"],
-
-        connectSrc: ["'self'", "https:", "wss:"],
-
         fontSrc: [
           "'self'",
           "data:",
           "https://fonts.gstatic.com"
         ],
 
-        mediaSrc: ["'self'", "blob:"],
+        imgSrc: [
+          "'self'",
+          "data:",
+          "https:"
+        ],
+
+        connectSrc: [
+          "'self'",
+          "https:",
+          "wss:"
+        ],
+
+        mediaSrc: [
+          "'self'",
+          "blob:"
+        ],
 
         objectSrc: ["'none'"],
-
         frameAncestors: ["'none'"],
 
         upgradeInsecureRequests:
@@ -94,20 +106,30 @@ app.use(
   })
 );
 
+// Request body limits
 app.use(express.json({ limit: "120kb" }));
-app.use(express.urlencoded({ extended: false, limit: "20kb" }));
+app.use(express.urlencoded({
+  extended: false,
+  limit: "20kb"
+}));
 
+// PostgreSQL-backed sessions
 const sessionMiddleware = session({
   store: new PgSession({
     pool,
     tableName: "user_sessions",
     createTableIfMissing: true
   }),
+
   name: "atomic.sid",
-  secret: SESSION_SECRET || "development-only-secret-change-me",
+
+  secret:
+    SESSION_SECRET || "development-only-secret-change-me",
+
   resave: false,
   saveUninitialized: false,
   rolling: true,
+
   cookie: {
     httpOnly: true,
     secure: NODE_ENV === "production",
@@ -118,11 +140,13 @@ const sessionMiddleware = session({
 
 app.use(sessionMiddleware);
 
+// General API rate limit
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 300,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+
   message: {
     error:
       "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
@@ -131,18 +155,21 @@ const apiLimiter = rateLimit({
 
 app.use("/api", apiLimiter);
 
-// محدودیت جداگانه برای درخواست‌های هوش مصنوعی
+// Separate rate limit for AI endpoints
 const aiLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 20,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+
   message: {
     success: false,
-    message: "درخواست‌های هوش مصنوعی زیاد شده‌اند. کمی بعد دوباره تلاش کنید."
+    message:
+      "درخواست‌های هوش مصنوعی زیاد شده‌اند. کمی بعد دوباره تلاش کنید."
   }
 });
 
+// Health check
 app.get("/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
@@ -169,15 +196,18 @@ app.use("/api/rooms", roomRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/ai", aiLimiter, aiRoutes);
 
-// Static files
+// Static frontend files
 app.use(express.static(path.join(__dirname, "public")));
 
+// Frontend fallback
 app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api/")) {
     return next();
   }
 
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+  res.sendFile(
+    path.join(__dirname, "public", "index.html")
+  );
 });
 
 // 404 handler
@@ -187,7 +217,7 @@ app.use((req, res) => {
   });
 });
 
-// Error handler
+// Central error handler
 app.use((error, req, res, next) => {
   console.error("HTTP error:", error);
 
@@ -210,14 +240,17 @@ const io = new Server(server, {
     methods: ["GET", "POST"],
     credentials: true
   },
+
   transports: ["websocket", "polling"],
   pingInterval: 25000,
   pingTimeout: 20000,
   maxHttpBufferSize: 1e6
 });
 
+// Share sessions with Socket.IO
 io.engine.use(sessionMiddleware);
 
+// Register socket features
 registerGameSocket(io);
 registerChatSocket(io);
 registerVoiceSocket(io);
@@ -241,24 +274,41 @@ async function startServer() {
 }
 
 // Graceful shutdown
+let isShuttingDown = false;
+
 async function shutdown(signal) {
+  if (isShuttingDown) {
+    return;
+  }
+
+  isShuttingDown = true;
+
   console.log(
     `${signal} received. Shutting down Atomic Chess...`
   );
 
-  io.close();
+  const forceExitTimer = setTimeout(() => {
+    console.error("Forced shutdown after timeout.");
+    process.exit(1);
+  }, 10000);
 
-  server.close(async () => {
+  forceExitTimer.unref();
+
+  io.close(async () => {
     try {
       await pool.end();
+
+      clearTimeout(forceExitTimer);
+
+      console.log("Atomic Chess server stopped.");
+
       process.exit(0);
     } catch (error) {
       console.error("Shutdown error:", error);
+
       process.exit(1);
     }
   });
-
-  setTimeout(() => process.exit(1), 10000).unref();
 }
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));
