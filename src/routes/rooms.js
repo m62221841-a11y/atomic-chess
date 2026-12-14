@@ -21,7 +21,15 @@ function createRoomCode() {
 
 function getRoomLink(code) {
   const baseUrl = (process.env.APP_URL || "").replace(/\/+$/, "");
-  return baseUrl ? `${baseUrl}/?room=${code}` : `/?room=${code}`;
+  return baseUrl
+    ? `${baseUrl}/?room=${code}`
+    : `/?room=${code}`;
+}
+
+function sameId(first, second) {
+  return first != null &&
+    second != null &&
+    String(first) === String(second);
 }
 
 // CREATE ROOM
@@ -103,7 +111,7 @@ router.get("/public", async (req, res, next) => {
        LIMIT 50`
     );
 
-    res.json({ rooms: result.rows });
+    return res.json({ rooms: result.rows });
   } catch (error) {
     next(error);
   }
@@ -126,7 +134,7 @@ router.get("/mine", async (req, res, next) => {
       [req.user.id]
     );
 
-    res.json({ rooms: result.rows });
+    return res.json({ rooms: result.rows });
   } catch (error) {
     next(error);
   }
@@ -159,7 +167,11 @@ router.post("/:code/join", async (req, res, next) => {
 
     const room = roomResult.rows[0];
 
-    if (!room || room.status === "closed" || room.status === "finished") {
+    if (
+      !room ||
+      room.status === "closed" ||
+      room.status === "finished"
+    ) {
       await client.query("ROLLBACK");
 
       return res.status(404).json({
@@ -169,9 +181,9 @@ router.post("/:code/join", async (req, res, next) => {
 
     let color = null;
 
-    if (room.white_player_id === req.user.id) {
+    if (sameId(room.white_player_id, req.user.id)) {
       color = "white";
-    } else if (room.black_player_id === req.user.id) {
+    } else if (sameId(room.black_player_id, req.user.id)) {
       color = "black";
     } else if (!room.white_player_id) {
       color = "white";
@@ -279,8 +291,8 @@ router.get("/:code", async (req, res, next) => {
 
     if (
       room.visibility === "private" &&
-      room.white_player_id !== req.user.id &&
-      room.black_player_id !== req.user.id
+      !sameId(room.white_player_id, req.user.id) &&
+      !sameId(room.black_player_id, req.user.id)
     ) {
       return res.status(403).json({
         error: "برای مشاهده این اتاق باید ابتدا از طریق دعوت وارد آن شوید."
@@ -336,7 +348,10 @@ router.post("/:code/leave", async (req, res, next) => {
       });
     }
 
-    if (room.status === "closed" || room.status === "finished") {
+    if (
+      room.status === "closed" ||
+      room.status === "finished"
+    ) {
       await client.query("ROLLBACK");
 
       return res.status(400).json({
@@ -344,8 +359,8 @@ router.post("/:code/leave", async (req, res, next) => {
       });
     }
 
-    const isWhite = room.white_player_id === req.user.id;
-    const isBlack = room.black_player_id === req.user.id;
+    const isWhite = sameId(room.white_player_id, req.user.id);
+    const isBlack = sameId(room.black_player_id, req.user.id);
 
     if (!isWhite && !isBlack) {
       await client.query("ROLLBACK");
@@ -355,7 +370,7 @@ router.post("/:code/leave", async (req, res, next) => {
       });
     }
 
-    if (isWhite && room.owner_id === req.user.id) {
+    if (isWhite && sameId(room.owner_id, req.user.id)) {
       await client.query(
         `UPDATE rooms
          SET status = 'closed',
