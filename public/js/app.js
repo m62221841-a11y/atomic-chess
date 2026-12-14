@@ -13,7 +13,9 @@
   const state = {
     rooms: [],
     currentUser: null,
-    loadingRooms: false
+    loadingRooms: false,
+    pendingInvitationCode: null,
+    joiningInvitation: false
   };
 
   // -----------------------------
@@ -156,7 +158,6 @@
     if (room?.white_player_id) {
       count++;
     } else if (room?.owner_username) {
-      // در فهرست اتاق‌های عمومی، سرور نام سازنده را می‌فرستد.
       count++;
     }
 
@@ -363,8 +364,40 @@
   }
 
   // -----------------------------
-  // Handle invitation link
+  // Invitation handling
   // -----------------------------
+
+  async function joinInvitationRoom() {
+    const code = state.pendingInvitationCode;
+
+    if (!code || state.joiningInvitation) return;
+
+    if (!window.AtomicAuth?.isLoggedIn) {
+      window.AtomicAuth?.openAuthModal("login");
+      return;
+    }
+
+    state.joiningInvitation = true;
+
+    try {
+      await apiRequest(
+        `/rooms/${encodeURIComponent(code)}/join`,
+        {
+          method: "POST"
+        }
+      );
+
+      state.pendingInvitationCode = null;
+
+      window.location.replace(
+        `/?room=${encodeURIComponent(code)}&joined=1`
+      );
+
+    } catch (error) {
+      state.joiningInvitation = false;
+      window.showToast(error.message, "error");
+    }
+  }
 
   async function handleInvitation() {
     const url = new URL(window.location.href);
@@ -376,48 +409,31 @@
     const normalizedCode = code.trim().toUpperCase();
 
     if (!/^[A-F0-9]{8}$/.test(normalizedCode)) {
-      const status = $("#ag-status");
-
-      if (status) {
-        status.textContent = "لینک دعوت معتبر نیست.";
-      }
-
+      window.showToast("لینک دعوت معتبر نیست.", "error");
       return true;
     }
 
+    // این لینک قبلاً به مرحله ورود به اتاق رسیده است.
+    // راه‌اندازی صفحه بازی بر عهده game.js است.
     if (alreadyJoined) return true;
+
+    state.pendingInvitationCode = normalizedCode;
 
     try {
       await loadCurrentUser();
 
-      if (!state.currentUser) {
-        const status = $("#ag-status");
+      if (state.currentUser || window.AtomicAuth?.isLoggedIn) {
+        await joinInvitationRoom();
+      } else {
+        window.showToast(
+          "برای ورود به اتاق ابتدا وارد حساب کاربری شو.",
+          "info"
+        );
 
-        if (status) {
-          status.textContent =
-            "برای ورود به اتاق ابتدا وارد حساب کاربری شو و لینک دعوت را دوباره باز کن.";
-        }
-
-        return true;
+        window.AtomicAuth?.openAuthModal("login");
       }
-
-      await apiRequest(
-        `/rooms/${encodeURIComponent(normalizedCode)}/join`,
-        {
-          method: "POST"
-        }
-      );
-
-      window.location.replace(
-        `/?room=${encodeURIComponent(normalizedCode)}&joined=1`
-      );
-
     } catch (error) {
-      const status = $("#ag-status");
-
-      if (status) {
-        status.textContent = error.message;
-      }
+      window.showToast(error.message, "error");
     }
 
     return true;
@@ -554,10 +570,31 @@
   }
 
   // -----------------------------
+  // Authentication change listener
+  // -----------------------------
+
+  function setupAuthListener() {
+    document.addEventListener("atomic:auth-changed", async (event) => {
+      state.currentUser =
+        event.detail?.user || null;
+
+      if (state.pendingInvitationCode && state.currentUser) {
+        await joinInvitationRoom();
+        return;
+      }
+
+      loadPublicRooms();
+      loadLeaderboard();
+    });
+  }
+
+  // -----------------------------
   // Initialize
   // -----------------------------
 
   async function initialize() {
+    setupAuthListener();
+
     const url = new URL(window.location.href);
 
     if (url.searchParams.has("room")) {
