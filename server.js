@@ -1,4 +1,6 @@
 
+"use strict";
+
 require("dotenv").config();
 
 const express = require("express");
@@ -11,9 +13,12 @@ const PgSession = require("connect-pg-simple")(session);
 const { Server } = require("socket.io");
 
 const { pool } = require("./src/config/database");
+
 const authRoutes = require("./src/routes/auth");
 const roomRoutes = require("./src/routes/rooms");
 const userRoutes = require("./src/routes/users");
+const aiRoutes = require("./src/routes/ai");
+
 const { registerGameSocket } = require("./src/sockets/game");
 const { registerChatSocket } = require("./src/sockets/chat");
 const { registerVoiceSocket } = require("./src/sockets/voice");
@@ -26,11 +31,19 @@ const NODE_ENV = process.env.NODE_ENV || "development";
 const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 
-if (!SESSION_SECRET || SESSION_SECRET === "replace_this_with_a_long_random_secret") {
+if (
+  !SESSION_SECRET ||
+  SESSION_SECRET === "replace_this_with_a_long_random_secret"
+) {
   if (NODE_ENV === "production") {
-    throw new Error("SESSION_SECRET must be set to a strong secret in production.");
+    throw new Error(
+      "SESSION_SECRET must be set to a strong secret in production."
+    );
   }
-  console.warn("WARNING: Set a private SESSION_SECRET in your local .env file.");
+
+  console.warn(
+    "WARNING: Set a private SESSION_SECRET in your local .env file."
+  );
 }
 
 if (NODE_ENV === "production") {
@@ -53,13 +66,14 @@ app.use(
         mediaSrc: ["'self'", "blob:"],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
-        upgradeInsecureRequests: NODE_ENV === "production" ? [] : null
+        upgradeInsecureRequests:
+          NODE_ENV === "production" ? [] : null
       }
     }
   })
 );
 
-app.use(express.json({ limit: "20kb" }));
+app.use(express.json({ limit: "120kb" }));
 app.use(express.urlencoded({ extended: false, limit: "20kb" }));
 
 const sessionMiddleware = session({
@@ -89,15 +103,29 @@ const apiLimiter = rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: {
-    error: "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
+    error:
+      "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
   }
 });
 
 app.use("/api", apiLimiter);
 
+// محدودیت جداگانه برای درخواست‌های هوش مصنوعی
+const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "درخواست‌های هوش مصنوعی زیاد شده‌اند. کمی بعد دوباره تلاش کنید."
+  }
+});
+
 app.get("/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
+
     res.status(200).json({
       status: "ok",
       service: "atomic-chess",
@@ -105,6 +133,7 @@ app.get("/health", async (req, res) => {
     });
   } catch (error) {
     console.error("Health check database error:", error.message);
+
     res.status(503).json({
       status: "error",
       service: "atomic-chess",
@@ -113,28 +142,38 @@ app.get("/health", async (req, res) => {
   }
 });
 
+// API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/ai", aiLimiter, aiRoutes);
 
+// Static files
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api/")) {
     return next();
   }
+
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
+// 404 handler
 app.use((req, res) => {
-  res.status(404).json({ error: "مسیر موردنظر پیدا نشد." });
+  res.status(404).json({
+    error: "مسیر موردنظر پیدا نشد."
+  });
 });
 
+// Error handler
 app.use((error, req, res, next) => {
   console.error("HTTP error:", error);
+
   if (res.headersSent) {
     return next(error);
   }
+
   res.status(error.status || 500).json({
     error:
       NODE_ENV === "production"
@@ -143,6 +182,7 @@ app.use((error, req, res, next) => {
   });
 });
 
+// Socket.IO
 const io = new Server(server, {
   cors: {
     origin: APP_URL,
@@ -161,12 +201,16 @@ registerGameSocket(io);
 registerChatSocket(io);
 registerVoiceSocket(io);
 
+// Start server
 async function startServer() {
   try {
     await pool.query("SELECT 1");
 
     server.listen(PORT, "0.0.0.0", () => {
-      console.log(`Atomic Chess server is running on port ${PORT}`);
+      console.log(
+        `Atomic Chess server is running on port ${PORT}`
+      );
+
       console.log(`Environment: ${NODE_ENV}`);
     });
   } catch (error) {
@@ -175,10 +219,14 @@ async function startServer() {
   }
 }
 
+// Graceful shutdown
 async function shutdown(signal) {
-  console.log(`${signal} received. Shutting down Atomic Chess...`);
+  console.log(
+    `${signal} received. Shutting down Atomic Chess...`
+  );
 
   io.close();
+
   server.close(async () => {
     try {
       await pool.end();
