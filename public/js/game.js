@@ -1145,7 +1145,6 @@
         );
       }
 
-      // هماهنگ کردن وضعیت میکروفون با سرور
       const muteResponse = await emitWithAck(
         "voice:mute",
         {
@@ -1507,7 +1506,11 @@
   // Initialize
   // =========================================
 
-  createScreen();
-  startGame();
+  // فقط وقتی کاربر واقعاً وارد اتاق بازی شده،
+  // صفحه بازی ساخته و اتصال برقرار می‌شود.
+  if (roomCode && alreadyJoined) {
+    createScreen();
+    startGame();
+  }
 
 })();
