@@ -1,8 +1,12 @@
-"use strict";
 
 (() => {
+  "use strict";
+
   const API = "/api";
-  const $ = (selector, parent = document) => parent.querySelector(selector);
+
+  const $ = (selector, parent = document) =>
+    parent.querySelector(selector);
+
   const $$ = (selector, parent = document) =>
     [...parent.querySelectorAll(selector)];
 
@@ -19,17 +23,21 @@
   async function apiRequest(path, options = {}) {
     const response = await fetch(`${API}${path}`, {
       credentials: "same-origin",
+      ...options,
       headers: {
         "Content-Type": "application/json",
         ...(options.headers || {})
-      },
-      ...options
+      }
     });
 
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(data.message || data.error || "درخواست ناموفق بود");
+      throw new Error(
+        data.message ||
+        data.error ||
+        "درخواست ناموفق بود."
+      );
     }
 
     return data;
@@ -41,6 +49,7 @@
 
   window.showToast = function (message, type = "info") {
     const container = $("#toast-container");
+
     if (!container) {
       console.log(message);
       return;
@@ -54,6 +63,7 @@
 
     setTimeout(() => {
       toast.classList.add("toast-hide");
+
       setTimeout(() => toast.remove(), 300);
     }, 3500);
   };
@@ -64,13 +74,17 @@
 
   function openModal(modal) {
     if (!modal) return;
+
+    modal.classList.remove("hidden");
     modal.classList.add("active");
     modal.setAttribute("aria-hidden", "false");
   }
 
   function closeModal(modal) {
     if (!modal) return;
+
     modal.classList.remove("active");
+    modal.classList.add("hidden");
     modal.setAttribute("aria-hidden", "true");
   }
 
@@ -79,13 +93,7 @@
   }
 
   document.addEventListener("click", (event) => {
-    const openButton = event.target.closest("[data-open-modal]");
     const closeButton = event.target.closest("[data-close-modal]");
-
-    if (openButton) {
-      const modalId = openButton.dataset.openModal;
-      openModal(document.getElementById(modalId));
-    }
 
     if (closeButton) {
       closeModal(closeButton.closest(".modal"));
@@ -103,17 +111,48 @@
   });
 
   // -----------------------------
+  // Authentication
+  // -----------------------------
+
+  async function loadCurrentUser() {
+    if (window.AtomicAuth?.loadCurrentUser) {
+      state.currentUser =
+        await window.AtomicAuth.loadCurrentUser();
+
+      return state.currentUser;
+    }
+
+    return null;
+  }
+
+  function requireLogin() {
+    if (window.AtomicAuth?.isLoggedIn) {
+      return true;
+    }
+
+    window.showToast(
+      "برای ادامه ابتدا وارد حساب کاربری شو.",
+      "error"
+    );
+
+    window.AtomicAuth?.openAuthModal("login");
+
+    return false;
+  }
+
+  // -----------------------------
   // Room helpers
   // -----------------------------
 
   function getRoomCode(room) {
-    return room.room_code || room.code || "";
+    return String(room?.room_code || room?.code || "")
+      .trim()
+      .toUpperCase();
   }
 
   function getRoomPlayers(room) {
-    if (typeof room.players === "number") return room.players;
-
     let count = 0;
+
     if (room.white_player_id) count++;
     if (room.black_player_id) count++;
 
@@ -121,10 +160,8 @@
   }
 
   function roomStatusText(room) {
-    const status = room.status || "waiting";
-
-    if (status === "playing") return "در حال بازی";
-    if (status === "finished") return "پایان‌یافته";
+    if (room.status === "playing") return "در حال بازی";
+    if (room.status === "finished") return "پایان‌یافته";
 
     return "منتظر بازیکن";
   }
@@ -134,22 +171,25 @@
     card.className = "room-card";
 
     const code = getRoomCode(room);
-    const players = getRoomPlayers(room);
-    const status = roomStatusText(room);
 
     const title = document.createElement("h3");
     title.textContent = `اتاق ${code}`;
 
     const details = document.createElement("p");
-    details.textContent = `${players}/2 بازیکن · ${status}`;
+    details.textContent =
+      `${getRoomPlayers(room)}/2 بازیکن · ` +
+      `${roomStatusText(room)} · ` +
+      `${room.time_control || "10+0"}`;
 
     const button = document.createElement("button");
-    button.className = "btn btn-primary";
-    button.textContent = "ورود به اتاق";
     button.type = "button";
+    button.className = "button button-primary";
+    button.textContent = "ورود به اتاق";
+
     button.addEventListener("click", () => joinRoom(code));
 
     card.append(title, details, button);
+
     return card;
   }
 
@@ -158,27 +198,32 @@
   // -----------------------------
 
   async function loadPublicRooms() {
-    const container =
-      $("#public-rooms-list") ||
-      $("#rooms-list") ||
-      $("#public-rooms");
+    const container = $("#public-rooms");
 
     if (!container || state.loadingRooms) return;
 
+    if (!window.AtomicAuth?.isLoggedIn) {
+      container.textContent =
+        "برای مشاهده اتاق‌های عمومی ابتدا وارد حساب شو.";
+
+      return;
+    }
+
     state.loadingRooms = true;
-    container.innerHTML = "<p>در حال دریافت اتاق‌ها...</p>";
+
+    container.textContent = "در حال دریافت اتاق‌ها...";
 
     try {
       const data = await apiRequest("/rooms/public");
 
-      state.rooms = Array.isArray(data)
-        ? data
-        : data.rooms || [];
+      state.rooms = data.rooms || [];
 
       container.innerHTML = "";
 
       if (state.rooms.length === 0) {
-        container.textContent = "هنوز اتاق عمومی‌ای ساخته نشده است";
+        container.textContent =
+          "هنوز اتاق عمومی‌ای ساخته نشده است.";
+
         return;
       }
 
@@ -186,8 +231,7 @@
         container.appendChild(createRoomCard(room));
       });
     } catch (error) {
-      container.textContent = "دریافت اتاق‌ها با خطا مواجه شد";
-      console.error("Rooms error:", error);
+      container.textContent = error.message;
     } finally {
       state.loadingRooms = false;
     }
@@ -198,28 +242,19 @@
   // -----------------------------
 
   async function createRoom() {
-    const button =
-      $("#create-room-submit") ||
-      $("#create-room-form button[type='submit']");
+    if (!requireLogin()) return;
 
     const form = $("#create-room-form");
 
-    if (!form) {
-      window.showToast("فرم ساخت اتاق پیدا نشد", "error");
-      return;
-    }
+    if (!form) return;
+
+    const button = $("button[type='submit']", form);
 
     const formData = new FormData(form);
 
     const settings = {
-      visibility:
-        formData.get("visibility") ||
-        formData.get("roomVisibility") ||
-        "private",
-
-      timeControl:
-        formData.get("timeControl") ||
-        "10+0"
+      visibility: formData.get("visibility") || "private",
+      timeControl: formData.get("timeControl") || "10+0"
     };
 
     try {
@@ -230,23 +265,29 @@
         body: JSON.stringify(settings)
       });
 
-      const room = result.room || result;
+      const room = result.room;
       const code = getRoomCode(room);
 
       if (!code) {
-        throw new Error("کد اتاق از سرور دریافت نشد");
+        throw new Error("کد اتاق از سرور دریافت نشد.");
       }
 
-      window.showToast("اتاق با موفقیت ساخته شد", "success");
-
       const inviteLink =
-        room.inviteLink ||
-        room.invite_link ||
-        `${window.location.origin}/?room=${encodeURIComponent(code)}`;
+        result.inviteLink ||
+        `${window.location.origin}/?room=${encodeURIComponent(code)}&joined=1`;
+
+      // تلاش برای کپی لینک دعوت
+      try {
+        await navigator.clipboard.writeText(inviteLink);
+      } catch {
+        // اگر کپی ممکن نبود، ساخت اتاق همچنان ادامه دارد.
+      }
 
       closeAllModals();
 
-      window.location.href = `/game.html?room=${encodeURIComponent(code)}`;
+      window.location.href =
+        `/?room=${encodeURIComponent(code)}&joined=1`;
+
     } catch (error) {
       window.showToast(error.message, "error");
     } finally {
@@ -259,18 +300,26 @@
   // -----------------------------
 
   async function joinRoom(code) {
-    if (!code) {
-      window.showToast("کد اتاق معتبر نیست", "error");
+    if (!requireLogin()) return;
+
+    code = String(code || "").trim().toUpperCase();
+
+    if (!/^[A-F0-9]{8}$/.test(code)) {
+      window.showToast("کد اتاق معتبر نیست.", "error");
       return;
     }
 
     try {
-      await apiRequest(`/rooms/${encodeURIComponent(code)}/join`, {
-        method: "POST"
-      });
+      await apiRequest(
+        `/rooms/${encodeURIComponent(code)}/join`,
+        {
+          method: "POST"
+        }
+      );
 
       window.location.href =
-        `/game.html?room=${encodeURIComponent(code)}`;
+        `/?room=${encodeURIComponent(code)}&joined=1`;
+
     } catch (error) {
       window.showToast(error.message, "error");
     }
@@ -281,35 +330,90 @@
   // -----------------------------
 
   function setupJoinRoom() {
-    const form =
-      $("#join-room-form") ||
-      $("#room-code-form");
+    const input = $("#room-code-input");
+    const button = $("#join-room-button");
 
-    if (form) {
-      form.addEventListener("submit", (event) => {
+    if (!input || !button) return;
+
+    button.addEventListener("click", () => {
+      joinRoom(input.value);
+    });
+
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
         event.preventDefault();
+        joinRoom(input.value);
+      }
+    });
 
-        const input =
-          $("#room-code") ||
-          $("#room-code-input") ||
-          $("input[name='roomCode']", form);
+    input.addEventListener("input", () => {
+      input.value = input.value
+        .toUpperCase()
+        .replace(/[^A-F0-9]/g, "")
+        .slice(0, 8);
+    });
+  }
 
-        if (!input) return;
+  // -----------------------------
+  // Handle invitation link
+  // -----------------------------
 
-        joinRoom(input.value.trim());
-      });
-    }
-
+  async function handleInvitation() {
     const url = new URL(window.location.href);
-    const inviteCode = url.searchParams.get("room");
+    const code = url.searchParams.get("room");
+    const alreadyJoined = url.searchParams.get("joined") === "1";
 
-    if (inviteCode) {
-      const input =
-        $("#room-code") ||
-        $("#room-code-input");
+    if (!code) return false;
 
-      if (input) input.value = inviteCode;
+    const normalizedCode = code.trim().toUpperCase();
+
+    if (!/^[A-F0-9]{8}$/.test(normalizedCode)) {
+      const status = $("#ag-status");
+
+      if (status) status.textContent = "لینک دعوت معتبر نیست.";
+
+      return true;
     }
+
+    // این صفحه قبلاً از طریق API وارد اتاق شده است.
+    if (alreadyJoined) return true;
+
+    try {
+      await loadCurrentUser();
+
+      if (!state.currentUser) {
+        const status = $("#ag-status");
+
+        if (status) {
+          status.textContent =
+            "برای ورود به اتاق ابتدا به صفحه اصلی برو، وارد حساب شو و لینک دعوت را دوباره باز کن.";
+        }
+
+        return true;
+      }
+
+      // ورود به اتاق قبل از اتصال نهایی بازی
+      await apiRequest(
+        `/rooms/${encodeURIComponent(normalizedCode)}/join`,
+        {
+          method: "POST"
+        }
+      );
+
+      // بارگذاری دوباره صفحه پس از ثبت عضویت
+      window.location.replace(
+        `/?room=${encodeURIComponent(normalizedCode)}&joined=1`
+      );
+
+    } catch (error) {
+      const status = $("#ag-status");
+
+      if (status) {
+        status.textContent = error.message;
+      }
+    }
+
+    return true;
   }
 
   // -----------------------------
@@ -317,22 +421,27 @@
   // -----------------------------
 
   async function loadLeaderboard() {
-    const container =
-      $("#leaderboard-list") ||
-      $("#leaderboard");
+    const container = $("#leaderboard-list");
 
     if (!container) return;
 
+    if (!window.AtomicAuth?.isLoggedIn) {
+      container.textContent =
+        "برای مشاهده جدول رتبه‌بندی وارد حساب شو.";
+
+      return;
+    }
+
     try {
       const data = await apiRequest("/users/leaderboard");
-      const users = Array.isArray(data)
-        ? data
-        : data.users || [];
+      const users = data.users || [];
 
       container.innerHTML = "";
 
       if (users.length === 0) {
-        container.textContent = "هنوز بازیکنی در جدول امتیازات نیست";
+        container.textContent =
+          "هنوز بازیکنی در جدول امتیازات نیست.";
+
         return;
       }
 
@@ -351,71 +460,84 @@
 
         const rating = document.createElement("span");
         rating.className = "leaderboard-rating";
-        rating.textContent = `${user.rating || 1000} امتیاز`;
+        rating.textContent = `${user.rating ?? 1200} امتیاز`;
 
         item.append(rank, name, rating);
         container.appendChild(item);
       });
+
     } catch (error) {
-      console.error("Leaderboard error:", error);
-      container.textContent = "جدول امتیازات فعلاً در دسترس نیست";
+      container.textContent =
+        "جدول رتبه‌بندی هنوز در سرور فعال نشده است.";
     }
   }
 
   // -----------------------------
-  // Copy invite link
+  // Quick play
   // -----------------------------
 
-  async function copyInviteLink(code) {
-    const link =
-      `${window.location.origin}/?room=${encodeURIComponent(code)}`;
+  function quickPlay() {
+    if (!requireLogin()) return;
 
-    try {
-      await navigator.clipboard.writeText(link);
-      window.showToast("لینک دعوت کپی شد", "success");
-    } catch {
-      window.showToast("کپی لینک انجام نشد", "error");
+    const roomsSection = $("#rooms");
+
+    if (roomsSection) {
+      roomsSection.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+    }
+
+    if (state.rooms.length > 0) {
+      joinRoom(getRoomCode(state.rooms[0]));
+    } else {
+      window.showToast(
+        "فعلاً اتاق عمومی آماده‌ای وجود ندارد. می‌تونی اتاق بسازی.",
+        "info"
+      );
     }
   }
 
   // -----------------------------
-  // Buttons and events
+  // Events
   // -----------------------------
 
   function setupEvents() {
-    const createButton =
-      $("#create-room-button") ||
-      $("#create-room-btn");
+    const createButtons = [
+      $("#create-room-button"),
+      $("#create-room-card")
+    ];
 
-    if (createButton) {
-      createButton.addEventListener("click", () => {
-        openModal(
-          $("#create-room-modal") ||
-          $("#create-modal")
-        );
-      });
-    }
+    createButtons.forEach((button) => {
+      button?.addEventListener("click", () => {
+        if (!requireLogin()) return;
 
-    const createForm = $("#create-room-form");
-
-    if (createForm) {
-      createForm.addEventListener("submit", (event) => {
-        event.preventDefault();
-        createRoom();
-      });
-    }
-
-    const refreshButton = $("#refresh-rooms");
-
-    if (refreshButton) {
-      refreshButton.addEventListener("click", loadPublicRooms);
-    }
-
-    $$("[data-copy-room]").forEach((button) => {
-      button.addEventListener("click", () => {
-        copyInviteLink(button.dataset.copyRoom);
+        openModal($("#create-room-modal"));
       });
     });
+
+    $("#create-room-form")?.addEventListener(
+      "submit",
+      (event) => {
+        event.preventDefault();
+        createRoom();
+      }
+    );
+
+    $("#refresh-rooms-button")?.addEventListener(
+      "click",
+      loadPublicRooms
+    );
+
+    $("#quick-play-button")?.addEventListener(
+      "click",
+      quickPlay
+    );
+
+    $("#quick-play-card")?.addEventListener(
+      "click",
+      quickPlay
+    );
   }
 
   // -----------------------------
@@ -423,22 +545,35 @@
   // -----------------------------
 
   async function initialize() {
+    const url = new URL(window.location.href);
+
+    // اگر صفحه بازی باز شده، فقط لینک دعوت را بررسی می‌کنیم.
+    if (url.searchParams.has("room")) {
+      await handleInvitation();
+      return;
+    }
+
     setupEvents();
     setupJoinRoom();
+
+    await loadCurrentUser();
 
     loadPublicRooms();
     loadLeaderboard();
 
-    if (window.AtomicAuth && window.AtomicAuth.init) {
-      await window.AtomicAuth.init();
-    }
-
-    console.log("Atomic Chess application initialized");
+    console.log("Atomic Chess initialized.");
   }
 
-  document.addEventListener("DOMContentLoaded", initialize);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initialize);
+  } else {
+    initialize();
+  }
 
-  // Public functions for other scripts
+  // -----------------------------
+  // Public functions
+  // -----------------------------
+
   window.AtomicApp = {
     loadPublicRooms,
     loadLeaderboard,
@@ -446,6 +581,7 @@
     createRoom,
     openModal,
     closeModal,
-    copyInviteLink
+    closeAllModals
   };
+
 })();
