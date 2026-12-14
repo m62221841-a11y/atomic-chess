@@ -153,8 +153,16 @@
   function getRoomPlayers(room) {
     let count = 0;
 
-    if (room.white_player_id) count++;
-    if (room.black_player_id) count++;
+    if (room?.white_player_id) {
+      count++;
+    } else if (room?.owner_username) {
+      // در فهرست اتاق‌های عمومی، سرور نام سازنده را می‌فرستد.
+      count++;
+    }
+
+    if (room?.black_player_id) {
+      count++;
+    }
 
     return count;
   }
@@ -210,13 +218,14 @@
     }
 
     state.loadingRooms = true;
-
     container.textContent = "در حال دریافت اتاق‌ها...";
 
     try {
       const data = await apiRequest("/rooms/public");
 
-      state.rooms = data.rooms || [];
+      state.rooms = Array.isArray(data.rooms)
+        ? data.rooms
+        : [];
 
       container.innerHTML = "";
 
@@ -230,6 +239,7 @@
       state.rooms.forEach((room) => {
         container.appendChild(createRoomCard(room));
       });
+
     } catch (error) {
       container.textContent = error.message;
     } finally {
@@ -249,7 +259,6 @@
     if (!form) return;
 
     const button = $("button[type='submit']", form);
-
     const formData = new FormData(form);
 
     const settings = {
@@ -276,11 +285,10 @@
         result.inviteLink ||
         `${window.location.origin}/?room=${encodeURIComponent(code)}&joined=1`;
 
-      // تلاش برای کپی لینک دعوت
       try {
         await navigator.clipboard.writeText(inviteLink);
       } catch {
-        // اگر کپی ممکن نبود، ساخت اتاق همچنان ادامه دارد.
+        // کپی لینک اختیاری است.
       }
 
       closeAllModals();
@@ -370,12 +378,13 @@
     if (!/^[A-F0-9]{8}$/.test(normalizedCode)) {
       const status = $("#ag-status");
 
-      if (status) status.textContent = "لینک دعوت معتبر نیست.";
+      if (status) {
+        status.textContent = "لینک دعوت معتبر نیست.";
+      }
 
       return true;
     }
 
-    // این صفحه قبلاً از طریق API وارد اتاق شده است.
     if (alreadyJoined) return true;
 
     try {
@@ -386,13 +395,12 @@
 
         if (status) {
           status.textContent =
-            "برای ورود به اتاق ابتدا به صفحه اصلی برو، وارد حساب شو و لینک دعوت را دوباره باز کن.";
+            "برای ورود به اتاق ابتدا وارد حساب کاربری شو و لینک دعوت را دوباره باز کن.";
         }
 
         return true;
       }
 
-      // ورود به اتاق قبل از اتصال نهایی بازی
       await apiRequest(
         `/rooms/${encodeURIComponent(normalizedCode)}/join`,
         {
@@ -400,7 +408,6 @@
         }
       );
 
-      // بارگذاری دوباره صفحه پس از ثبت عضویت
       window.location.replace(
         `/?room=${encodeURIComponent(normalizedCode)}&joined=1`
       );
@@ -434,7 +441,9 @@
 
     try {
       const data = await apiRequest("/users/leaderboard");
-      const users = data.users || [];
+      const users = Array.isArray(data.users)
+        ? data.users
+        : [];
 
       container.innerHTML = "";
 
@@ -476,7 +485,7 @@
   // Quick play
   // -----------------------------
 
-  function quickPlay() {
+  async function quickPlay() {
     if (!requireLogin()) return;
 
     const roomsSection = $("#rooms");
@@ -486,6 +495,10 @@
         behavior: "smooth",
         block: "start"
       });
+    }
+
+    if (state.rooms.length === 0) {
+      await loadPublicRooms();
     }
 
     if (state.rooms.length > 0) {
@@ -547,7 +560,6 @@
   async function initialize() {
     const url = new URL(window.location.href);
 
-    // اگر صفحه بازی باز شده، فقط لینک دعوت را بررسی می‌کنیم.
     if (url.searchParams.has("room")) {
       await handleInvitation();
       return;
