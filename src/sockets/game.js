@@ -325,6 +325,10 @@ async function completeGame(
   return updatePlayerRatings(client, game, result);
 }
 
+// -----------------------------
+// Finish game
+// -----------------------------
+
 async function finishGame(roomId, result) {
   const client = await pool.connect();
 
@@ -362,11 +366,15 @@ async function finishGame(roomId, result) {
       throw new Error("بازی فعالی پیدا نشد.");
     }
 
+    const chess = loadGame(game.fen);
+    const finalState = getGameState(chess);
+
     const ratings = await completeGame(
       client,
       game,
       roomId,
-      result
+      result,
+      finalState
     );
 
     await client.query("COMMIT");
