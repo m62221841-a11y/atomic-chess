@@ -2,369 +2,361 @@
 (() => {
   "use strict";
 
-  const API_BASE = "/api/auth";
+  const API = "/api/auth";
 
   const state = {
-    user: null,
-    loading: false,
+    currentUser: null,
+    isLoggedIn: false,
     mode: "login"
   };
 
-  const elements = {};
+  const $ = (id) => document.getElementById(id);
 
-  function getElement(id) {
-    return document.getElementById(id);
-  }
-
-  function cacheElements() {
-    elements.loginButton = getElement("login-button");
-    elements.registerButton = getElement("register-button");
-    elements.profileButton = getElement("profile-button");
-
-    elements.authModal = getElement("auth-modal");
-    elements.authForm = getElement("auth-form");
-    elements.authTitle = getElement("auth-title");
-    elements.authDescription = getElement("auth-description");
-    elements.authSubmit = getElement("auth-submit-button");
-    elements.authSwitch = getElement("auth-switch-button");
-    elements.authSwitchText = getElement("auth-switch-text");
-
-    elements.registerFields = getElement("register-fields");
-    elements.registerEmailField = getElement("register-email-field");
-
-    elements.headerUsername = getElement("header-username");
-    elements.headerAvatar = getElement("header-avatar");
-
-    elements.profileModal = getElement("profile-modal");
-    elements.profileDisplayName = getElement("profile-display-name");
-    elements.profileUsername = getElement("profile-username");
-    elements.profileAvatar = getElement("profile-avatar");
-    elements.profileRating = getElement("profile-rating");
-    elements.profileGames = getElement("profile-games");
-    elements.profileWins = getElement("profile-wins");
-
-    elements.logoutButton = getElement("logout-button");
-  }
-
-  function showToast(message, type = "info") {
-    if (typeof window.showToast === "function") {
-      window.showToast(message, type);
-      return;
-    }
-
-    const container = getElement("toast-container");
-
-    if (!container) {
-      console.log(message);
-      return;
-    }
-
-    const toast = document.createElement("div");
-
-    toast.className = `toast ${type}`;
-    toast.textContent = message;
-
-    container.appendChild(toast);
-
-    setTimeout(() => {
-      toast.remove();
-    }, 3500);
-  }
-
-  async function apiRequest(endpoint, options = {}) {
-    const response = await fetch(`${API_BASE}${endpoint}`, {
-      ...options,
+  async function apiRequest(path, options = {}) {
+    const response = await fetch(`${API}${path}`, {
+      method: options.method || "GET",
       credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
-        ...options.headers
-      }
+        ...(options.headers || {})
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined
     });
 
-    let data = {};
-
-    try {
-      data = await response.json();
-    } catch {
-      throw new Error("پاسخ سرور معتبر نیست.");
-    }
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(data.message || "درخواست ناموفق بود.");
+      throw new Error(data.message || data.error || "درخواست ناموفق بود");
     }
 
     return data;
   }
 
-  function setLoading(loading) {
-    state.loading = loading;
-
-    if (elements.authSubmit) {
-      elements.authSubmit.disabled = loading;
-      elements.authSubmit.textContent = loading
-        ? "لطفاً صبر کن..."
-        : state.mode === "login"
-          ? "ورود"
-          : "ساخت حساب";
+  function notify(message, type = "info") {
+    if (typeof window.showToast === "function") {
+      window.showToast(message, type);
+      return;
     }
+
+    console.log(`[${type}] ${message}`);
   }
 
-  function openAuthModal(mode = "login") {
-    state.mode = mode;
-
-    if (!elements.authModal) return;
-
-    updateAuthModal();
-
-    elements.authModal.classList.remove("hidden");
+  function setVisible(element, visible) {
+    if (!element) return;
+    element.classList.toggle("hidden", !visible);
   }
 
   function closeAuthModal() {
-    elements.authModal?.classList.add("hidden");
+    const modal = $("auth-modal");
+    if (!modal) return;
+
+    modal.classList.remove("active");
+    modal.classList.add("hidden");
   }
 
-  function updateAuthModal() {
-    const isRegister = state.mode === "register";
+  function openAuthModal(mode = "login") {
+    state.mode = mode === "register" ? "register" : "login";
 
-    elements.authTitle.textContent = isRegister
-      ? "ساخت حساب جدید"
-      : "ورود به حساب";
+    const modal = $("auth-modal");
+    const title = $("auth-title");
+    const description = $("auth-description");
+    const submit = $("auth-submit-button");
+    const switchText = $("auth-switch-text");
+    const switchButton = $("auth-switch-button");
+    const registerFields = $("register-fields");
+    const emailField = $("register-email-field");
 
-    elements.authDescription.textContent = isRegister
-      ? "به خانواده Atomic Chess بپیوند."
-      : "برای ادامه وارد حساب خود شو.";
+    if (title) {
+      title.textContent =
+        state.mode === "login" ? "ورود به حساب" : "ساخت حساب کاربری";
+    }
 
-    elements.authSwitchText.textContent = isRegister
-      ? "قبلاً حساب داری؟"
-      : "حساب نداری؟";
+    if (description) {
+      description.textContent =
+        state.mode === "login"
+          ? "برای ادامه وارد حساب خود شوید"
+          : "اطلاعات خود را برای ساخت حساب وارد کنید";
+    }
 
-    elements.authSwitch.textContent = isRegister
-      ? "ورود"
-      : "ثبت‌نام";
+    if (submit) {
+      submit.textContent =
+        state.mode === "login" ? "ورود" : "ثبت‌نام";
+    }
 
-    elements.registerFields.classList.toggle(
-      "hidden",
-      !isRegister
-    );
+    if (switchText) {
+      switchText.textContent =
+        state.mode === "login"
+          ? "حساب کاربری ندارید؟"
+          : "قبلاً حساب ساخته‌اید؟";
+    }
 
-    elements.registerEmailField.classList.toggle(
-      "hidden",
-      !isRegister
-    );
+    if (switchButton) {
+      switchButton.textContent =
+        state.mode === "login" ? "ثبت‌نام" : "ورود";
+    }
 
-    elements.authSubmit.textContent = isRegister
-      ? "ساخت حساب"
-      : "ورود";
+    setVisible(registerFields, state.mode === "register");
+    setVisible(emailField, state.mode === "register");
 
-    const passwordInput = getElement("auth-password");
-
-    if (passwordInput) {
-      passwordInput.autocomplete = isRegister
-        ? "new-password"
-        : "current-password";
-
-      passwordInput.value = "";
+    if (modal) {
+      modal.classList.remove("hidden");
+      modal.classList.add("active");
     }
   }
 
   function renderUser(user) {
-    state.user = user || null;
+    state.currentUser = user || null;
+    state.isLoggedIn = Boolean(user);
 
-    const loggedIn = Boolean(user);
+    const loginButton = $("login-button");
+    const registerButton = $("register-button");
+    const profileButton = $("profile-button");
+    const username = $("header-username");
+    const avatar = $("header-avatar");
 
-    elements.loginButton?.classList.toggle("hidden", loggedIn);
-    elements.registerButton?.classList.toggle("hidden", loggedIn);
-    elements.profileButton?.classList.toggle("hidden", !loggedIn);
+    setVisible(loginButton, !user);
+    setVisible(registerButton, !user);
+    setVisible(profileButton, Boolean(user));
 
-    if (!loggedIn) return;
+    if (user) {
+      if (username) {
+        username.textContent =
+          user.display_name || user.username || "بازیکن";
+      }
 
-    const displayName = user.displayName || user.username;
-
-    if (elements.headerUsername) {
-      elements.headerUsername.textContent = displayName;
+      if (avatar) {
+        avatar.textContent = (
+          user.display_name ||
+          user.username ||
+          "A"
+        ).charAt(0).toUpperCase();
+      }
     }
 
-    if (elements.headerAvatar) {
-      elements.headerAvatar.textContent = "♟";
+    renderProfile(user);
+  }
+
+  function renderProfile(user) {
+    if (!user) return;
+
+    const displayName = $("profile-display-name");
+    const username = $("profile-username");
+    const avatar = $("profile-avatar");
+    const rating = $("profile-rating");
+    const games = $("profile-games");
+    const wins = $("profile-wins");
+
+    if (displayName) {
+      displayName.textContent = user.display_name || user.username || "بازیکن";
     }
 
-    if (elements.profileDisplayName) {
-      elements.profileDisplayName.textContent = displayName;
+    if (username) {
+      username.textContent = `@${user.username || ""}`;
     }
 
-    if (elements.profileUsername) {
-      elements.profileUsername.textContent = `@${user.username}`;
+    if (avatar) {
+      avatar.textContent = (
+        user.display_name ||
+        user.username ||
+        "A"
+      ).charAt(0).toUpperCase();
     }
 
-    if (elements.profileRating) {
-      elements.profileRating.textContent = user.rating ?? 1000;
+    if (rating) {
+      rating.textContent = user.rating ?? 1200;
     }
 
-    if (elements.profileGames) {
-      elements.profileGames.textContent = user.games_played ?? 0;
+    if (games) {
+      games.textContent = user.games_played ?? 0;
     }
 
-    if (elements.profileWins) {
-      elements.profileWins.textContent = user.wins ?? 0;
-    }
-
-    if (elements.profileAvatar) {
-      elements.profileAvatar.textContent = "♟";
+    if (wins) {
+      wins.textContent = user.games_won ?? 0;
     }
   }
 
   async function loadCurrentUser() {
     try {
       const data = await apiRequest("/me");
+      const user = data.user || null;
 
-      renderUser(data.user || null);
-
-      return state.user;
+      renderUser(user);
+      return user;
     } catch (error) {
       renderUser(null);
       return null;
     }
   }
 
-  async function login(username, password) {
-    const data = await apiRequest("/login", {
-      method: "POST",
-      body: JSON.stringify({
-        username,
-        password
-      })
-    });
+  async function handleAuthSubmit(event) {
+    event.preventDefault();
 
-    renderUser(data.user);
-    closeAuthModal();
+    const submit = $("auth-submit-button");
+    const username = $("auth-username")?.value.trim();
+    const password = $("auth-password")?.value || "";
+    const displayName = $("auth-display-name")?.value.trim();
+    const email = $("auth-email")?.value.trim();
 
-    showToast("با موفقیت وارد شدی.", "success");
+    if (!username || !password) {
+      notify("نام کاربری و رمز عبور را وارد کنید", "error");
+      return;
+    }
 
-    return data.user;
-  }
+    const originalText = submit?.textContent;
 
-  async function register(formData) {
-    const data = await apiRequest("/register", {
-      method: "POST",
-      body: JSON.stringify(formData)
-    });
+    if (submit) {
+      submit.disabled = true;
+      submit.textContent = "لطفاً صبر کنید...";
+    }
 
-    renderUser(data.user);
-    closeAuthModal();
+    try {
+      let data;
 
-    showToast("حساب کاربری ساخته شد.", "success");
+      if (state.mode === "login") {
+        data = await apiRequest("/login", {
+          method: "POST",
+          body: { username, password }
+        });
+      } else {
+        data = await apiRequest("/register", {
+          method: "POST",
+          body: {
+            username,
+            password,
+            displayName,
+            email: email || null
+          }
+        });
+      }
 
-    return data.user;
+      const user = data.user || await loadCurrentUser();
+
+      if (user) {
+        renderUser(user);
+      }
+
+      closeAuthModal();
+      $("auth-form")?.reset();
+
+      notify(
+        state.mode === "login"
+          ? "با موفقیت وارد حساب شدید"
+          : "حساب کاربری با موفقیت ساخته شد",
+        "success"
+      );
+
+      window.dispatchEvent(
+        new CustomEvent("atomic:auth-changed", {
+          detail: { user: state.currentUser }
+        })
+      );
+    } catch (error) {
+      notify(error.message || "خطا در ورود یا ثبت‌نام", "error");
+    } finally {
+      if (submit) {
+        submit.disabled = false;
+        submit.textContent = originalText || (
+          state.mode === "login" ? "ورود" : "ثبت‌نام"
+        );
+      }
+    }
   }
 
   async function logout() {
     try {
-      await apiRequest("/logout", {
-        method: "POST"
-      });
+      await apiRequest("/logout", { method: "POST" });
 
       renderUser(null);
 
-      elements.profileModal?.classList.add("hidden");
-
-      showToast("از حساب خارج شدی.", "success");
-    } catch (error) {
-      showToast(error.message, "error");
-    }
-  }
-
-  async function handleAuthSubmit(event) {
-    event.preventDefault();
-
-    if (state.loading) return;
-
-    const formData = new FormData(elements.authForm);
-
-    const username = String(
-      formData.get("username") || ""
-    ).trim();
-
-    const password = String(
-      formData.get("password") || ""
-    );
-
-    try {
-      setLoading(true);
-
-      if (state.mode === "register") {
-        await register({
-          username,
-          password,
-          displayName: String(
-            formData.get("displayName") || ""
-          ).trim(),
-          email: String(
-            formData.get("email") || ""
-          ).trim() || null
-        });
-      } else {
-        await login(username, password);
+      const profileModal = $("profile-modal");
+      if (profileModal) {
+        profileModal.classList.remove("active");
+        profileModal.classList.add("hidden");
       }
+
+      notify("از حساب خود خارج شدید", "success");
+
+      window.dispatchEvent(
+        new CustomEvent("atomic:auth-changed", {
+          detail: { user: null }
+        })
+      );
     } catch (error) {
-      showToast(error.message, "error");
-    } finally {
-      setLoading(false);
+      notify(error.message || "خروج از حساب ناموفق بود", "error");
     }
   }
 
-  function setupEvents() {
-    elements.loginButton?.addEventListener("click", () => {
+  function openProfile() {
+    if (!state.currentUser) {
+      openAuthModal("login");
+      return;
+    }
+
+    renderProfile(state.currentUser);
+
+    const modal = $("profile-modal");
+    if (modal) {
+      modal.classList.remove("hidden");
+      modal.classList.add("active");
+    }
+  }
+
+  function initialize() {
+    $("login-button")?.addEventListener("click", () => {
       openAuthModal("login");
     });
 
-    elements.registerButton?.addEventListener("click", () => {
+    $("register-button")?.addEventListener("click", () => {
       openAuthModal("register");
     });
 
-    elements.authSwitch?.addEventListener("click", () => {
+    $("profile-button")?.addEventListener("click", openProfile);
+
+    $("auth-form")?.addEventListener("submit", handleAuthSubmit);
+
+    $("auth-switch-button")?.addEventListener("click", () => {
       openAuthModal(
         state.mode === "login" ? "register" : "login"
       );
     });
 
-    elements.authForm?.addEventListener(
-      "submit",
-      handleAuthSubmit
-    );
+    $("logout-button")?.addEventListener("click", logout);
 
-    elements.logoutButton?.addEventListener("click", logout);
-
-    elements.profileButton?.addEventListener("click", () => {
-      elements.profileModal?.classList.remove("hidden");
+    $("auth-modal")?.addEventListener("click", (event) => {
+      if (event.target.id === "auth-modal") {
+        closeAuthModal();
+      }
     });
-  }
 
-  function init() {
-    cacheElements();
-    setupEvents();
+    $("profile-modal")?.addEventListener("click", (event) => {
+      if (event.target.id === "profile-modal") {
+        event.target.classList.remove("active");
+        event.target.classList.add("hidden");
+      }
+    });
+
     loadCurrentUser();
   }
 
   window.AtomicAuth = {
-    get user() {
-      return state.user;
+    get currentUser() {
+      return state.currentUser;
     },
 
     get isLoggedIn() {
-      return Boolean(state.user);
+      return state.isLoggedIn;
     },
 
-    login,
-    register,
-    logout,
     loadCurrentUser,
     openAuthModal,
-    closeAuthModal
+    closeAuthModal,
+    logout,
+    openProfile
   };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
+    document.addEventListener("DOMContentLoaded", initialize);
   } else {
-    init();
+    initialize();
   }
 })();
