@@ -1,150 +1,198 @@
 
+require("dotenv").config();
+
 const express = require("express");
 const http = require("http");
-const { Server } = require("socket.io");
-const { Chess } = require("chess.js");
-const crypto = require("crypto");
 const path = require("path");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const session = require("express-session");
+const PgSession = require("connect-pg-simple")(session);
+const { Server } = require("socket.io");
+
+const { pool } = require("./src/config/database");
+const authRoutes = require("./src/routes/auth");
+const roomRoutes = require("./src/routes/rooms");
+const userRoutes = require("./src/routes/users");
+const { registerGameSocket } = require("./src/sockets/game");
+const { registerChatSocket } = require("./src/sockets/chat");
+const { registerVoiceSocket } = require("./src/sockets/voice");
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+
+const PORT = Number(process.env.PORT) || 3000;
+const NODE_ENV = process.env.NODE_ENV || "development";
+const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
+const SESSION_SECRET = process.env.SESSION_SECRET;
+
+if (!SESSION_SECRET || SESSION_SECRET === "replace_this_with_a_long_random_secret") {
+  if (NODE_ENV === "production") {
+    throw new Error("SESSION_SECRET must be set to a strong secret in production.");
+  }
+  console.warn("WARNING: Set a private SESSION_SECRET in your local .env file.");
+}
+
+if (NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
+
+app.disable("x-powered-by");
+
+app.use(
+  helmet({
+    crossOriginEmbedderPolicy: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "https://cdn.jsdelivr.net"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:", "https:"],
+        connectSrc: ["'self'", "https:", "wss:"],
+        fontSrc: ["'self'", "data:", "https:"],
+        mediaSrc: ["'self'", "blob:"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        upgradeInsecureRequests: NODE_ENV === "production" ? [] : null
+      }
+    }
+  })
+);
+
+app.use(express.json({ limit: "20kb" }));
+app.use(express.urlencoded({ extended: false, limit: "20kb" }));
+
+const sessionMiddleware = session({
+  store: new PgSession({
+    pool,
+    tableName: "user_sessions",
+    createTableIfMissing: true
+  }),
+  name: "atomic.sid",
+  secret: SESSION_SECRET || "development-only-secret-change-me",
+  resave: false,
+  saveUninitialized: false,
+  rolling: true,
+  cookie: {
+    httpOnly: true,
+    secure: NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 1000 * 60 * 60 * 24 * 14
+  }
+});
+
+app.use(sessionMiddleware);
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    error: "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
+  }
+});
+
+app.use("/api", apiLimiter);
+
+app.get("/health", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.status(200).json({
+      status: "ok",
+      service: "atomic-chess",
+      database: "connected"
+    });
+  } catch (error) {
+    console.error("Health check database error:", error.message);
+    res.status(503).json({
+      status: "error",
+      service: "atomic-chess",
+      database: "unavailable"
+    });
+  }
+});
+
+app.use("/api/auth", authRoutes);
+app.use("/api/rooms", roomRoutes);
+app.use("/api/users", userRoutes);
 
 app.use(express.static(path.join(__dirname, "public")));
 
-const rooms = new Map();
+app.get("*", (req, res, next) => {
+  if (req.path.startsWith("/api/")) {
+    return next();
+  }
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
 
-function makeCode() {
-  return crypto.randomBytes(3).toString("hex").toUpperCase();
-}
+app.use((req, res) => {
+  res.status(404).json({ error: "مسیر موردنظر پیدا نشد." });
+});
 
-function roomInfo(room) {
-  return {
-    code: room.code,
-    fen: room.game.fen(),
-    turn: room.game.turn(),
-    players: {
-      white: Boolean(room.white),
-      black: Boolean(room.black)
-    },
-    gameOver: room.game.isGameOver(),
-    result: room.game.isCheckmate()
-      ? "checkmate"
-      : room.game.isDraw()
-      ? "draw"
-      : null
-  };
-}
-
-function sendRoom(room) {
-  io.to(room.code).emit("gameState", roomInfo(room));
-}
-
-io.on("connection", (socket) => {
-  socket.on("createRoom", (callback) => {
-    let code;
-    do {
-      code = makeCode();
-    } while (rooms.has(code));
-
-    const room = {
-      code,
-      game: new Chess(),
-      white: socket.id,
-      black: null
-    };
-
-    rooms.set(code, room);
-    socket.join(code);
-    socket.data.room = code;
-    socket.data.color = "w";
-
-    if (typeof callback === "function") {
-      callback({ ok: true, code, color: "w" });
-    }
-
-    sendRoom(room);
+app.use((error, req, res, next) => {
+  console.error("HTTP error:", error);
+  if (res.headersSent) {
+    return next(error);
+  }
+  res.status(error.status || 500).json({
+    error:
+      NODE_ENV === "production"
+        ? "خطای داخلی سرور رخ داده است."
+        : error.message || "خطای داخلی سرور"
   });
+});
 
-  socket.on("joinRoom", (code, callback) => {
-    code = String(code || "").trim().toUpperCase();
-    const room = rooms.get(code);
+const io = new Server(server, {
+  cors: {
+    origin: APP_URL,
+    methods: ["GET", "POST"],
+    credentials: true
+  },
+  transports: ["websocket", "polling"],
+  pingInterval: 25000,
+  pingTimeout: 20000,
+  maxHttpBufferSize: 1e6
+});
 
-    if (!room) {
-      return callback?.({ ok: false, error: "اتاق پیدا نشد." });
-    }
+io.engine.use(sessionMiddleware);
 
-    let color = "spectator";
+registerGameSocket(io);
+registerChatSocket(io);
+registerVoiceSocket(io);
 
-    if (!room.black && socket.id !== room.white) {
-      room.black = socket.id;
-      color = "b";
-    }
+async function startServer() {
+  try {
+    await pool.query("SELECT 1");
 
-    socket.join(code);
-    socket.data.room = code;
-    socket.data.color = color;
-
-    callback?.({ ok: true, code, color });
-    sendRoom(room);
-  });
-
-  socket.on("makeMove", (move, callback) => {
-    const code = socket.data.room;
-    const room = rooms.get(code);
-
-    if (!room) {
-      return callback?.({ ok: false, error: "اتاق وجود ندارد." });
-    }
-
-    const color = socket.data.color;
-    const isPlayer =
-      (color === "w" && room.white === socket.id) ||
-      (color === "b" && room.black === socket.id);
-
-    if (!isPlayer) {
-      return callback?.({ ok: false, error: "تماشاگر نمی‌تواند حرکت کند." });
-    }
-
-    if (room.game.isGameOver()) {
-      return callback?.({ ok: false, error: "بازی تمام شده است." });
-    }
-
-    if (room.game.turn() !== color) {
-      return callback?.({ ok: false, error: "نوبت شما نیست." });
-    }
-
-    try {
-      const result = room.game.move({
-        from: move.from,
-        to: move.to,
-        promotion: move.promotion || "q"
-      });
-
-      if (!result) {
-        return callback?.({ ok: false, error: "حرکت نامعتبر است." });
-      }
-
-      callback?.({ ok: true });
-      sendRoom(room);
-      io.to(code).emit("moveMade", result);
-    } catch {
-      callback?.({ ok: false, error: "حرکت نامعتبر است." });
-    }
-  });
-
-  socket.on("disconnect", () => {
-    const room = rooms.get(socket.data.room);
-    if (!room) return;
-
-    io.to(room.code).emit("playerDisconnected", {
-      color: socket.data.color
+    server.listen(PORT, "0.0.0.0", () => {
+      console.log(`Atomic Chess server is running on port ${PORT}`);
+      console.log(`Environment: ${NODE_ENV}`);
     });
+  } catch (error) {
+    console.error("Could not start Atomic Chess:", error);
+    process.exit(1);
+  }
+}
+
+async function shutdown(signal) {
+  console.log(`${signal} received. Shutting down Atomic Chess...`);
+
+  io.close();
+  server.close(async () => {
+    try {
+      await pool.end();
+      process.exit(0);
+    } catch (error) {
+      console.error("Shutdown error:", error);
+      process.exit(1);
+    }
   });
-});
 
-const PORT = process.env.PORT || 3000;
+  setTimeout(() => process.exit(1), 10000).unref();
+}
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Atomic Chess server running on port ${PORT}`);
-});
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
+startServer();
