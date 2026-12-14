@@ -1,9 +1,17 @@
 
+"use strict";
+
 const express = require("express");
 const { pool } = require("../config/database");
 const { requireAuth } = require("../middleware/auth");
 
 const router = express.Router();
+
+const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,30}$/;
+
+function escapeLike(value) {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
 
 // LEADERBOARD
 router.get("/leaderboard", async (req, res, next) => {
@@ -44,6 +52,8 @@ router.get("/search", requireAuth, async (req, res, next) => {
       });
     }
 
+    const searchPattern = `%${escapeLike(query)}%`;
+
     const result = await pool.query(
       `SELECT
          id,
@@ -55,15 +65,15 @@ router.get("/search", requireAuth, async (req, res, next) => {
        FROM users
        WHERE is_banned = FALSE
          AND (
-           username ILIKE $1
-           OR display_name ILIKE $1
+           username ILIKE $1 ESCAPE E'\\\\'
+           OR display_name ILIKE $1 ESCAPE E'\\\\'
          )
        ORDER BY rating DESC
        LIMIT 20`,
-      [`%${query}%`]
+      [searchPattern]
     );
 
-    res.json({
+    return res.json({
       users: result.rows
     });
   } catch (error) {
@@ -73,7 +83,9 @@ router.get("/search", requireAuth, async (req, res, next) => {
 
 // MY PROFILE
 router.get("/me", requireAuth, async (req, res) => {
-  res.json({
+  res.set("Cache-Control", "no-store");
+
+  return res.json({
     user: req.user
   });
 });
@@ -83,7 +95,7 @@ router.get("/:username", async (req, res, next) => {
   try {
     const username = String(req.params.username || "").trim();
 
-    if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+    if (!USERNAME_PATTERN.test(username)) {
       return res.status(400).json({
         error: "نام کاربری معتبر نیست."
       });
@@ -117,7 +129,7 @@ router.get("/:username", async (req, res, next) => {
       });
     }
 
-    res.json({ user });
+    return res.json({ user });
   } catch (error) {
     next(error);
   }
@@ -128,7 +140,7 @@ router.get("/:username/games", async (req, res, next) => {
   try {
     const username = String(req.params.username || "").trim();
 
-    if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+    if (!USERNAME_PATTERN.test(username)) {
       return res.status(400).json({
         error: "نام کاربری معتبر نیست."
       });
@@ -143,13 +155,13 @@ router.get("/:username/games", async (req, res, next) => {
       [username]
     );
 
-    if (!userResult.rows[0]) {
+    const user = userResult.rows[0];
+
+    if (!user) {
       return res.status(404).json({
         error: "بازیکن موردنظر پیدا نشد."
       });
     }
-
-    const userId = userResult.rows[0].id;
 
     const gamesResult = await pool.query(
       `SELECT
@@ -163,13 +175,14 @@ router.get("/:username/games", async (req, res, next) => {
            WHEN g.white_player_id = $1 THEN 'white'
            ELSE 'black'
          END AS player_color,
-         CASE
-           WHEN g.white_player_id = $1 THEN
-             (SELECT username FROM users WHERE id = g.black_player_id)
-           ELSE
-             (SELECT username FROM users WHERE id = g.white_player_id)
-         END AS opponent_username
+         opponent.username AS opponent_username
        FROM games g
+       LEFT JOIN users opponent
+         ON opponent.id = CASE
+           WHEN g.white_player_id = $1
+             THEN g.black_player_id
+           ELSE g.white_player_id
+         END
        WHERE (
          g.white_player_id = $1
          OR g.black_player_id = $1
@@ -177,10 +190,10 @@ router.get("/:username/games", async (req, res, next) => {
        AND g.status = 'finished'
        ORDER BY g.ended_at DESC NULLS LAST
        LIMIT 30`,
-      [userId]
+      [user.id]
     );
 
-    res.json({
+    return res.json({
       games: gamesResult.rows
     });
   } catch (error) {
