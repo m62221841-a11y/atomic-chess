@@ -1,3 +1,4 @@
+
 (() => {
   "use strict";
 
@@ -31,6 +32,10 @@
   const audioElements = new Map();
   const pendingCandidates = new Map();
 
+  // =========================================
+  // Notifications
+  // =========================================
+
   function showError(message) {
     if (!message) return;
 
@@ -51,6 +56,10 @@
       if (status) status.textContent = message;
     }
   }
+
+  // =========================================
+  // Socket acknowledgement
+  // =========================================
 
   function emitWithAck(eventName, payload = {}) {
     return new Promise((resolve) => {
@@ -95,6 +104,10 @@
       currentGame?.gameOver
     );
   }
+
+  // =========================================
+  // Create game screen
+  // =========================================
 
   function createScreen() {
     const home = $("home");
@@ -201,7 +214,8 @@
     addGameStyles();
     setupPageButtons();
   }
-    // =========================================
+
+  // =========================================
   // Game styles
   // =========================================
 
@@ -503,7 +517,8 @@
   function squareName(row, col) {
     return "abcdefgh"[col] + (8 - row);
   }
-    // =========================================
+
+  // =========================================
   // Render chess board
   // =========================================
 
@@ -728,7 +743,8 @@
 
     element.textContent = lines.join(" | ");
   }
-    // =========================================
+
+  // =========================================
   // Update game state
   // =========================================
 
@@ -925,14 +941,14 @@
       return;
     }
 
-    if (response.message) {
-      appendChatMessage(response.message);
-    }
+    // پیام از طریق رویداد chat:message دریافت می‌شود.
+    // اینجا دوباره به لیست اضافه نمی‌کنیم تا تکراری نشود.
 
     input.value = "";
     input.focus();
   }
-    // =========================================
+
+  // =========================================
   // Voice chat
   // =========================================
 
@@ -1129,6 +1145,27 @@
         );
       }
 
+      // هماهنگ کردن وضعیت میکروفون با سرور
+      const muteResponse = await emitWithAck(
+        "voice:mute",
+        {
+          roomCode,
+          muted: false
+        }
+      );
+
+      if (!muteResponse.success) {
+        await emitWithAck(
+          "voice:leave",
+          { roomCode }
+        );
+
+        throw new Error(
+          muteResponse.message ||
+          "روشن کردن میکروفون در سرور انجام نشد."
+        );
+      }
+
       voiceJoined = true;
       microphoneEnabled = true;
 
@@ -1272,7 +1309,8 @@
         : "میکروفون خاموش است."
     );
   }
-    // =========================================
+
+  // =========================================
   // Socket events
   // =========================================
 
