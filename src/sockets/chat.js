@@ -2,116 +2,206 @@
 const { pool } = require("../config/database");
 
 const MAX_MESSAGE_LENGTH = 500;
-const MAX_HISTORY = 100;
+const HISTORY_LIMIT = 50;
+const MESSAGE_COOLDOWN_MS = 800;
+const RATE_LIMIT_CLEANUP_AGE = 10 * 60 * 1000;
 
-function normalizeRoomCode(code) {
-  const value = String(code || "").trim().toUpperCase();
+const lastMessageAt = new Map();
 
-  if (!/^[A-F0-9]{8}$/.test(value)) {
-    throw new Error("کد اتاق معتبر نیست.");
-  }
+// -----------------------------
+// Helpers
+// -----------------------------
 
-  return value;
+function getSocketUserId(socket) {
+  return socket.request?.session?.userId || null;
 }
 
-function reply(callback, data) {
+function getChatRoom(code) {
+  return `game:${code}`;
+}
+
+function normalizeRoomCode(code) {
+  if (typeof code !== "string") return null;
+
+  const normalized = code.trim().toUpperCase();
+
+  return /^[A-F0-9]{8}$/.test(normalized)
+    ? normalized
+    : null;
+}
+
+function sendAck(callback, data) {
   if (typeof callback === "function") {
     callback(data);
   }
 }
 
-async function getPlayerRoom(roomCode, userId) {
-  const result = await pool.query(
-    `SELECT id, room_code
-     FROM rooms
-     WHERE room_code = $1
-       AND (
-         white_player_id = $2
-         OR black_player_id = $2
-       )
-     LIMIT 1`,
-    [roomCode, userId]
-  );
-
-  if (!result.rows[0]) {
-    throw new Error("شما عضو این اتاق نیستید.");
-  }
-
-  return result.rows[0];
-}
-
 function formatMessage(row) {
   return {
-    id: String(row.id),
-    userId: row.user_id ? String(row.user_id) : null,
-    username: row.username || "بازیکن",
-    displayName: row.display_name || row.username || "بازیکن",
+    id: row.id,
+    userId: row.user_id,
+    username: row.username || "",
+    displayName:
+      row.display_name || row.username || "بازیکن",
     message: row.message,
     createdAt: row.created_at
   };
 }
 
+// -----------------------------
+// Room access
+// -----------------------------
+
+async function getRoomAccess(roomCode, userId) {
+  const result = await pool.query(
+    `SELECT
+       r.id,
+       r.room_code,
+       r.white_player_id,
+       r.black_player_id,
+       u.username,
+       u.display_name
+     FROM rooms r
+     JOIN users u ON u.id = $2
+     WHERE r.room_code = $1
+       AND (
+         r.white_player_id = $2
+         OR r.black_player_id = $2
+       )`,
+    [roomCode, userId]
+  );
+
+  return result.rows[0] || null;
+}
+
+// -----------------------------
+// Rate limit
+// -----------------------------
+
+function checkMessageCooldown(userId) {
+  const key = String(userId);
+  const now = Date.now();
+
+  const lastSent = lastMessageAt.get(key) || 0;
+
+  if (now - lastSent < MESSAGE_COOLDOWN_MS) {
+    throw new Error("کمی صبر کن و دوباره پیام بفرست.");
+  }
+
+  // زمان را پیش از عملیات دیتابیس ثبت می‌کنیم
+  // تا ارسال هم‌زمان چند پیام محدودیت را دور نزند.
+  lastMessageAt.set(key, now);
+
+  // پاک‌سازی ورودی‌های قدیمی برای جلوگیری از رشد بی‌نهایت Map
+  if (lastMessageAt.size > 5000) {
+    for (const [id, timestamp] of lastMessageAt) {
+      if (now - timestamp > RATE_LIMIT_CLEANUP_AGE) {
+        lastMessageAt.delete(id);
+      }
+    }
+  }
+}
+
+// -----------------------------
+// Chat socket
+// -----------------------------
+
 function registerChatSocket(io) {
   io.on("connection", (socket) => {
-    const userId = socket.request?.session?.userId;
+    const userId = getSocketUserId(socket);
 
     if (!userId) {
+      socket.disconnect(true);
       return;
     }
 
-    // دریافت تاریخچه چت
+    // -----------------------------
+    // Chat history
+    // -----------------------------
+
     socket.on("chat:history", async (payload = {}, callback) => {
       try {
         const roomCode = normalizeRoomCode(payload.roomCode);
-        const room = await getPlayerRoom(roomCode, userId);
+
+        if (!roomCode) {
+          throw new Error("کد اتاق معتبر نیست.");
+        }
+
+        const room = await getRoomAccess(roomCode, userId);
+
+        if (!room) {
+          throw new Error(
+            "شما اجازه مشاهده چت این اتاق را ندارید."
+          );
+        }
 
         const result = await pool.query(
           `SELECT
-             cm.id,
-             cm.user_id,
-             cm.message,
-             cm.created_at,
+             c.id,
+             c.message,
+             c.created_at,
+             c.user_id,
              u.username,
              u.display_name
-           FROM chat_messages cm
-           LEFT JOIN users u ON u.id = cm.user_id
-           WHERE cm.room_id = $1
-           ORDER BY cm.created_at DESC, cm.id DESC
+           FROM chat_messages c
+           LEFT JOIN users u ON u.id = c.user_id
+           WHERE c.room_id = $1
+           ORDER BY c.created_at DESC
            LIMIT $2`,
-          [room.id, MAX_HISTORY]
+          [room.id, HISTORY_LIMIT]
         );
 
-        const messages = result.rows
-          .reverse()
-          .map(formatMessage);
-
-        reply(callback, {
+        sendAck(callback, {
           success: true,
-          messages
+          messages: result.rows
+            .reverse()
+            .map(formatMessage)
         });
+
       } catch (error) {
-        reply(callback, {
+        sendAck(callback, {
           success: false,
-          message: error.message || "دریافت پیام‌ها ناموفق بود."
+          message:
+            error.message || "دریافت پیام‌ها ناموفق بود."
         });
       }
     });
 
-    // ارسال پیام جدید
+    // -----------------------------
+    // Send message
+    // -----------------------------
+
     socket.on("chat:send", async (payload = {}, callback) => {
       try {
         const roomCode = normalizeRoomCode(payload.roomCode);
-        const message = String(payload.message || "").trim();
+
+        if (!roomCode) {
+          throw new Error("کد اتاق معتبر نیست.");
+        }
+
+        if (typeof payload.message !== "string") {
+          throw new Error("متن پیام معتبر نیست.");
+        }
+
+        const message = payload.message.trim();
 
         if (!message) {
-          throw new Error("متن پیام خالی است.");
+          throw new Error("پیام نمی‌تواند خالی باشد.");
         }
 
         if (message.length > MAX_MESSAGE_LENGTH) {
-          throw new Error("پیام نباید بیشتر از ۵۰۰ کاراکتر باشد.");
+          throw new Error(
+            `پیام نباید بیشتر از ${MAX_MESSAGE_LENGTH} کاراکتر باشد.`
+          );
         }
 
-        const room = await getPlayerRoom(roomCode, userId);
+        const room = await getRoomAccess(roomCode, userId);
+
+        if (!room) {
+          throw new Error("شما عضو این اتاق نیستید.");
+        }
+
+        checkMessageCooldown(userId);
 
         const result = await pool.query(
           `INSERT INTO chat_messages (
@@ -120,39 +210,33 @@ function registerChatSocket(io) {
              message
            )
            VALUES ($1, $2, $3)
-           RETURNING id, user_id, message, created_at`,
+           RETURNING id, message, created_at, user_id`,
           [room.id, userId, message]
         );
 
-        const userResult = await pool.query(
-          `SELECT username, display_name
-           FROM users
-           WHERE id = $1`,
-          [userId]
-        );
-
-        const user = userResult.rows[0] || {};
-
-        const savedMessage = formatMessage({
+        const newMessage = formatMessage({
           ...result.rows[0],
-          username: user.username,
-          display_name: user.display_name
+          username: room.username,
+          display_name: room.display_name
         });
 
-        // پیام برای بازیکن دیگر ارسال می‌شود
-        socket.to(`game:${roomCode}`).emit(
+        // ارسال پیام برای تمام اعضای متصل به اتاق
+        io.to(getChatRoom(roomCode)).emit(
           "chat:message",
-          savedMessage
+          newMessage
         );
 
-        reply(callback, {
+        // پاسخ به فرستنده
+        sendAck(callback, {
           success: true,
-          message: savedMessage
+          message: newMessage
         });
+
       } catch (error) {
-        reply(callback, {
+        sendAck(callback, {
           success: false,
-          message: error.message || "ارسال پیام ناموفق بود."
+          message:
+            error.message || "ارسال پیام انجام نشد."
         });
       }
     });
