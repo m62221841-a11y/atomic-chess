@@ -1,205 +1,257 @@
+
 const { pool } = require("../config/database");
 
-const MAX_SIGNAL_SIZE = 12000;
+const voiceParticipants = new Map();
 
-function normalizeRoomCode(code) {
-  const value = String(code || "").trim().toUpperCase();
-
-  if (!/^[A-F0-9]{8}$/.test(value)) {
-    throw new Error("کد اتاق معتبر نیست.");
-  }
-
-  return value;
+function getSocketUserId(socket) {
+  return socket.request?.session?.userId || null;
 }
 
-function voiceRoom(code) {
+function getVoiceRoom(code) {
   return `voice:${code}`;
 }
 
-function reply(callback, data) {
-  if (typeof callback === "function") {
-    callback(data);
-  }
+function normalizeRoomCode(code) {
+  if (typeof code !== "string") return null;
+
+  const normalized = code.trim().toUpperCase();
+
+  return /^[A-F0-9]{8}$/.test(normalized)
+    ? normalized
+    : null;
 }
 
-async function isRoomPlayer(roomCode, userId) {
+async function getRoomAccess(roomCode, userId) {
   const result = await pool.query(
-    `SELECT id
-     FROM rooms
-     WHERE room_code = $1
+    `SELECT
+       r.id,
+       r.room_code,
+       r.white_player_id,
+       r.black_player_id,
+       u.username,
+       u.display_name
+     FROM rooms r
+     JOIN users u ON u.id = $2
+     WHERE r.room_code = $1
        AND (
-         white_player_id = $2
-         OR black_player_id = $2
-       )
-       AND status NOT IN ('closed', 'finished')`,
+         r.white_player_id = $2
+         OR r.black_player_id = $2
+       )`,
     [roomCode, userId]
   );
 
-  return result.rows.length > 0;
+  return result.rows[0] || null;
+}
+
+function getParticipants(roomCode) {
+  return voiceParticipants.get(roomCode) || new Map();
+}
+
+function removeParticipant(roomCode, userId, socketId, io) {
+  const participants = voiceParticipants.get(roomCode);
+  if (!participants) return;
+
+  const participant = participants.get(userId);
+
+  if (!participant || participant.socketId !== socketId) {
+    return;
+  }
+
+  participants.delete(userId);
+
+  io.to(getVoiceRoom(roomCode)).emit("voice:participant-left", {
+    userId
+  });
+
+  if (participants.size === 0) {
+    voiceParticipants.delete(roomCode);
+  }
 }
 
 function registerVoiceSocket(io) {
-  const participants = new Map();
-
-  function removeParticipant(socketId) {
-    const participant = participants.get(socketId);
-
-    if (!participant) return;
-
-    participants.delete(socketId);
-
-    const roomParticipants =
-      participants.get(participant.roomCode);
-
-    io.to(voiceRoom(participant.roomCode)).emit(
-      "voice:participant-left",
-      {
-        userId: participant.userId
-      }
-    );
-  }
-
   io.on("connection", (socket) => {
-    const userId = socket.request?.session?.userId;
+    const userId = getSocketUserId(socket);
 
     if (!userId) {
+      socket.disconnect(true);
       return;
     }
 
     // ورود به گفت‌وگوی صوتی
-    socket.on("voice:join", async (payload = {}, callback) => {
+    socket.on("voice:join", async (payload = {}, callback = () => {}) => {
       try {
         const roomCode = normalizeRoomCode(payload.roomCode);
 
-        const allowed = await isRoomPlayer(roomCode, userId);
-
-        if (!allowed) {
-          throw new Error("شما اجازه ورود به گفت‌وگوی صوتی این اتاق را ندارید.");
+        if (!roomCode) {
+          throw new Error("کد اتاق معتبر نیست.");
         }
 
-        // اگر قبلاً در اتاق دیگری بوده، ابتدا خارج شود
-        removeParticipant(socket.id);
+        const room = await getRoomAccess(roomCode, userId);
 
-        const roomName = voiceRoom(roomCode);
+        if (!room) {
+          throw new Error("شما عضو این اتاق نیستید.");
+        }
 
-        const existingParticipants = Array.from(
-          participants.entries()
-        )
-          .filter(([id, item]) => {
-            return (
-              id !== socket.id &&
-              item.roomCode === roomCode
-            );
-          })
-          .map(([id, item]) => ({
-            socketId: id,
+        const voiceRoom = getVoiceRoom(roomCode);
+        let participants = voiceParticipants.get(roomCode);
+
+        if (!participants) {
+          participants = new Map();
+          voiceParticipants.set(roomCode, participants);
+        }
+
+        const existing = participants.get(userId);
+
+        if (existing && existing.socketId !== socket.id) {
+          throw new Error("این حساب در حال حاضر به گفت‌وگوی صوتی متصل است.");
+        }
+
+        const others = Array.from(participants.values())
+          .filter((item) => item.userId !== userId)
+          .map((item) => ({
             userId: item.userId,
+            socketId: item.socketId,
+            username: item.username,
+            displayName: item.displayName,
             muted: item.muted
           }));
 
-        participants.set(socket.id, {
+        const participant = {
           userId,
-          roomCode,
-          muted: false
-        });
-
-        await socket.join(roomName);
-
-        socket.to(roomName).emit("voice:participant-joined", {
           socketId: socket.id,
-          userId,
-          muted: false
+          username: room.username,
+          displayName: room.display_name,
+          muted: true
+        };
+
+        participants.set(userId, participant);
+
+        await socket.join(voiceRoom);
+
+        callback({
+          success: true,
+          participants: others
         });
 
-        reply(callback, {
-          success: true,
-          participants: existingParticipants
+        socket.to(voiceRoom).emit("voice:participant-joined", {
+          userId,
+          username: participant.username,
+          displayName: participant.displayName,
+          muted: true
         });
       } catch (error) {
-        reply(callback, {
+        callback({
           success: false,
-          message: error.message || "ورود به گفت‌وگوی صوتی انجام نشد."
+          message: error.message || "ورود به گفت‌وگوی صوتی ناموفق بود."
         });
       }
     });
 
-    // ارسال سیگنال WebRTC
-    socket.on("voice:signal", (payload = {}, callback) => {
+    // تبادل اطلاعات WebRTC
+    socket.on("voice:signal", (payload = {}, callback = () => {}) => {
       try {
-        const participant = participants.get(socket.id);
+        const roomCode = normalizeRoomCode(payload.roomCode);
 
-        if (!participant) {
-          throw new Error("ابتدا وارد گفت‌وگوی صوتی شو.");
+        if (!roomCode) {
+          throw new Error("کد اتاق معتبر نیست.");
         }
 
-        const target = String(payload.target || "");
+        const participants = getParticipants(roomCode);
+        const sender = participants.get(userId);
+
+        if (!sender || sender.socketId !== socket.id) {
+          throw new Error("ابتدا وارد گفت‌وگوی صوتی شوید.");
+        }
+
+        // کلاینت فعلی شناسه مقصد را با target می‌فرستد
+        const targetId = String(payload.target || "");
+
+        if (!targetId) {
+          throw new Error("بازیکن مقصد مشخص نشده است.");
+        }
+
+        const target = Array.from(participants.values()).find(
+          (item) =>
+            item.socketId === targetId ||
+            String(item.userId) === targetId
+        );
+
+        if (!target) {
+          throw new Error("بازیکن مقصد در گفت‌وگوی صوتی حضور ندارد.");
+        }
+
         const signal = payload.signal;
 
-        if (!target || target === socket.id) {
-          throw new Error("گیرنده سیگنال معتبر نیست.");
-        }
-
-        if (!signal || typeof signal !== "object") {
-          throw new Error("سیگنال معتبر نیست.");
-        }
-
-        const signalText = JSON.stringify(signal);
-
-        if (signalText.length > MAX_SIGNAL_SIZE) {
-          throw new Error("حجم سیگنال بیش از حد مجاز است.");
-        }
-
-        const targetParticipant = participants.get(target);
-
         if (
-          !targetParticipant ||
-          targetParticipant.roomCode !== participant.roomCode
+          !signal ||
+          typeof signal !== "object" ||
+          Array.isArray(signal)
         ) {
-          throw new Error("بازیکن مقصد در این گفت‌وگو حضور ندارد.");
+          throw new Error("اطلاعات WebRTC معتبر نیست.");
         }
 
-        io.to(target).emit("voice:signal", {
+        // کلاینت از description و candidate استفاده می‌کند
+        const validSignal =
+          signal.description?.type === "offer" ||
+          signal.description?.type === "answer" ||
+          Boolean(signal.candidate);
+
+        if (!validSignal) {
+          throw new Error("نوع پیام WebRTC معتبر نیست.");
+        }
+
+        if (JSON.stringify(signal).length > 20000) {
+          throw new Error("حجم اطلاعات اتصال بیش از حد مجاز است.");
+        }
+
+        // ساختار from مطابق انتظار کلاینت
+        io.to(target.socketId).emit("voice:signal", {
           from: socket.id,
-          userId,
           signal
         });
 
-        reply(callback, { success: true });
+        callback({ success: true });
       } catch (error) {
-        reply(callback, {
+        callback({
           success: false,
-          message: error.message
+          message: error.message || "ارسال اطلاعات اتصال ناموفق بود."
         });
       }
     });
 
-    // تغییر وضعیت میکروفون
-    socket.on("voice:mute", (payload = {}, callback) => {
+    // روشن و خاموش کردن میکروفون
+    socket.on("voice:mute", (payload = {}, callback = () => {}) => {
       try {
-        const participant = participants.get(socket.id);
+        const roomCode = normalizeRoomCode(payload.roomCode);
 
-        if (!participant) {
-          throw new Error("ابتدا وارد گفت‌وگوی صوتی شو.");
+        if (!roomCode) {
+          throw new Error("کد اتاق معتبر نیست.");
         }
 
-        const muted = payload.muted === true;
+        const participants = getParticipants(roomCode);
+        const participant = participants.get(userId);
 
-        participant.muted = muted;
+        if (!participant || participant.socketId !== socket.id) {
+          throw new Error("ابتدا وارد گفت‌وگوی صوتی شوید.");
+        }
 
-        io.to(voiceRoom(participant.roomCode)).emit(
-          "voice:mute-changed",
-          {
-            userId,
-            muted
-          }
-        );
+        if (typeof payload.muted !== "boolean") {
+          throw new Error("وضعیت میکروفون معتبر نیست.");
+        }
 
-        reply(callback, {
+        participant.muted = payload.muted;
+
+        io.to(getVoiceRoom(roomCode)).emit("voice:mute-changed", {
+          userId,
+          muted: participant.muted
+        });
+
+        callback({
           success: true,
-          muted
+          muted: participant.muted
         });
       } catch (error) {
-        reply(callback, {
+        callback({
           success: false,
           message: error.message
         });
@@ -207,20 +259,41 @@ function registerVoiceSocket(io) {
     });
 
     // خروج از گفت‌وگوی صوتی
-    socket.on("voice:leave", (callback) => {
-      const participant = participants.get(socket.id);
+    socket.on("voice:leave", async (payload = {}, callback = () => {}) => {
+      try {
+        let roomCode = normalizeRoomCode(payload.roomCode);
 
-      if (participant) {
-        socket.leave(voiceRoom(participant.roomCode));
-        removeParticipant(socket.id);
+        // اگر کلاینت کد اتاق را نفرستاد، اتاق را پیدا می‌کنیم
+        if (!roomCode) {
+          for (const [code, participants] of voiceParticipants.entries()) {
+            const participant = participants.get(userId);
+
+            if (participant?.socketId === socket.id) {
+              roomCode = code;
+              break;
+            }
+          }
+        }
+
+        if (roomCode) {
+          removeParticipant(roomCode, userId, socket.id, io);
+          await socket.leave(getVoiceRoom(roomCode));
+        }
+
+        callback({ success: true });
+      } catch (error) {
+        callback({
+          success: false,
+          message: error.message || "خروج از گفت‌وگوی صوتی ناموفق بود."
+        });
       }
-
-      reply(callback, { success: true });
     });
 
-    // قطع اتصال
+    // پاک‌سازی هنگام قطع اتصال
     socket.on("disconnect", () => {
-      removeParticipant(socket.id);
+      for (const [roomCode] of voiceParticipants.entries()) {
+        removeParticipant(roomCode, userId, socket.id, io);
+      }
     });
   });
 }
