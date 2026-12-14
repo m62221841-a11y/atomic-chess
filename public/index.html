@@ -7,7 +7,7 @@
 
   <meta
     name="description"
-    content="Atomic Chess - پلتفرم آنلاین بازی شطرنج با دوستان"
+    content="Atomic Chess - پلتفرم آنلاین بازی شطرنج با دوستان و هوش مصنوعی"
   >
 
   <meta name="theme-color" content="#100d1c">
@@ -45,6 +45,7 @@
       <nav class="main-nav">
         <a href="#home" class="nav-link active">خانه</a>
         <a href="#rooms" class="nav-link">اتاق‌ها</a>
+        <a href="#ai-section" class="nav-link">هوش مصنوعی</a>
         <a href="#leaderboard" class="nav-link">جدول رتبه‌بندی</a>
       </nav>
 
@@ -234,6 +235,60 @@
         </div>
       </section>
 
+      <!-- AI Section -->
+      <section class="content-section" id="ai-section">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">تمرین و یادگیری</span>
+            <h2>هوش مصنوعی Atomic</h2>
+          </div>
+        </div>
+
+        <div class="action-grid">
+
+          <article class="action-card">
+            <div class="action-icon">🤖</div>
+            <h3>بازی با هوش مصنوعی</h3>
+            <p>
+              با موتور شطرنج بازی کن و سطح دشواری حریف را انتخاب کن.
+            </p>
+
+            <label for="ai-difficulty">سطح دشواری</label>
+            <select id="ai-difficulty">
+              <option value="easy">آسان</option>
+              <option value="medium" selected>متوسط</option>
+              <option value="hard">سخت</option>
+            </select>
+
+            <button
+              class="button button-primary button-block"
+              id="ai-player-button"
+              type="button"
+            >
+              شروع بازی با هوش مصنوعی
+            </button>
+          </article>
+
+          <article class="action-card">
+            <div class="action-icon">🎓</div>
+            <h3>مربی هوش مصنوعی</h3>
+            <p>
+              فایل PGN بازی خودت را وارد کن و دربارهٔ حرکت‌ها
+              و اشتباهاتت سؤال بپرس.
+            </p>
+
+            <button
+              class="button button-outline button-block"
+              id="ai-coach-button"
+              type="button"
+            >
+              ورود به مربی
+            </button>
+          </article>
+
+        </div>
+      </section>
+
       <!-- Public rooms -->
       <section class="content-section" id="rooms">
         <div class="section-heading">
@@ -411,6 +466,71 @@
             ثبت‌نام
           </button>
         </p>
+      </section>
+    </div>
+
+    <!-- AI Coach modal -->
+    <div class="modal hidden" id="ai-coach-modal">
+      <div class="modal-backdrop" data-close-modal></div>
+
+      <section class="modal-card" role="dialog" aria-modal="true">
+        <button
+          class="modal-close"
+          type="button"
+          data-close-modal
+          aria-label="بستن"
+        >×</button>
+
+        <span class="modal-icon">🎓</span>
+        <h2>مربی هوش مصنوعی</h2>
+        <p>
+          ابتدا فایل PGN بازی خودت را وارد کن تا مربی بتواند
+          آن را بررسی کند.
+        </p>
+
+        <form id="ai-coach-import-form">
+          <label for="ai-coach-pgn-file">فایل بازی (PGN)</label>
+          <input
+            id="ai-coach-pgn-file"
+            type="file"
+            accept=".pgn,text/plain"
+            required
+          >
+
+          <button
+            class="button button-primary button-block"
+            type="submit"
+            id="ai-coach-import-button"
+          >
+            بارگذاری بازی
+          </button>
+        </form>
+
+        <div id="ai-coach-chat" class="hidden">
+          <div
+            id="ai-coach-messages"
+            aria-live="polite"
+          ></div>
+
+          <form id="ai-coach-chat-form">
+            <label for="ai-coach-question">سؤالت را بنویس</label>
+            <textarea
+              id="ai-coach-question"
+              maxlength="2000"
+              rows="3"
+              required
+              placeholder="مثلاً کدام حرکت من اشتباه بود؟"
+            ></textarea>
+
+            <button
+              class="button button-primary button-block"
+              type="submit"
+              id="ai-coach-send-button"
+            >
+              ارسال سؤال
+            </button>
+          </form>
+        </div>
       </section>
     </div>
 
