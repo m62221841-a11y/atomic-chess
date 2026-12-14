@@ -1,19 +1,250 @@
 
-{
-  "name": "atomic-chess",
-  "version": "2.0.0",
-  "description": "Atomic Chess online multiplayer platform",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "engines": {
-    "node": ">=20"
-  },
-  "dependencies": {
-    "chess.js": "^1.4.0",
-    "express": "^4.21.2",
-    "socket.io": "^4.8.1",
-    "pg": "^8.13.1"
+const express = require("express");
+const http = require("http");
+const { Server } = require("socket.io");
+const { Chess } = require("chess.js");
+const crypto = require("crypto");
+const path = require("path");
+
+const app = express();
+const server = http.createServer(app);
+
+const io = new Server(server, {
+  cors: {
+    origin: "*"
   }
+});
+
+app.use(express.static(path.join(__dirname, "public")));
+
+const rooms = new Map();
+
+function makeCode() {
+  return crypto.randomBytes(3).toString("hex").toUpperCase();
 }
+
+function roomInfo(room) {
+  return {
+    code: room.code,
+    fen: room.game.fen(),
+    turn: room.game.turn(),
+    players: {
+      white: Boolean(room.white),
+      black: Boolean(room.black)
+    },
+    gameOver: room.game.isGameOver(),
+    result: room.game.isCheckmate()
+      ? "checkmate"
+      : room.game.isDraw()
+      ? "draw"
+      : null
+  };
+}
+
+function sendRoom(room) {
+  io.to(room.code).emit("gameState", roomInfo(room));
+}
+
+function disconnectPlayer(socket) {
+  const code = socket.data.room;
+  const color = socket.data.color;
+  const room = rooms.get(code);
+
+  if (!room) return;
+
+  // فقط اتصال را آزاد می‌کنیم؛ اتاق و بازی حذف نمی‌شوند.
+  if (color === "w" && room.white === socket.id) {
+    room.white = null;
+  }
+
+  if (color === "b" && room.black === socket.id) {
+    room.black = null;
+  }
+
+  socket.data.room = null;
+  socket.data.color = null;
+
+  socket.to(code).emit("playerDisconnected", {
+    color
+  });
+
+  socket.leave(code);
+
+  sendRoom(room);
+}
+
+app.get("/health", (req, res) => {
+  res.json({
+    status: "ok",
+    rooms: rooms.size
+  });
+});
+
+io.on("connection", (socket) => {
+
+  socket.on("createRoom", (callback) => {
+    if (socket.data.room) {
+      disconnectPlayer(socket);
+    }
+
+    let code;
+
+    do {
+      code = makeCode();
+    } while (rooms.has(code));
+
+    const room = {
+      code,
+      game: new Chess(),
+      white: socket.id,
+      black: null
+    };
+
+    rooms.set(code, room);
+
+    socket.join(code);
+    socket.data.room = code;
+    socket.data.color = "w";
+
+    callback?.({
+      ok: true,
+      code,
+      color: "w"
+    });
+
+    sendRoom(room);
+  });
+
+  socket.on("joinRoom", (rawCode, callback) => {
+    const code = String(rawCode || "")
+      .trim()
+      .toUpperCase();
+
+    const room = rooms.get(code);
+
+    if (!room) {
+      return callback?.({
+        ok: false,
+        error: "اتاق پیدا نشد."
+      });
+    }
+
+    if (socket.data.room) {
+      disconnectPlayer(socket);
+    }
+
+    let color = "spectator";
+
+    if (room.white === null) {
+      room.white = socket.id;
+      color = "w";
+    } else if (room.black === null) {
+      room.black = socket.id;
+      color = "b";
+    }
+
+    socket.join(code);
+    socket.data.room = code;
+    socket.data.color = color;
+
+    callback?.({
+      ok: true,
+      code,
+      color
+    });
+
+    sendRoom(room);
+  });
+
+  socket.on("makeMove", (move, callback) => {
+    const code = socket.data.room;
+    const room = rooms.get(code);
+
+    if (!room) {
+      return callback?.({
+        ok: false,
+        error: "اتاق وجود ندارد."
+      });
+    }
+
+    const color = socket.data.color;
+
+    const isPlayer =
+      (color === "w" && room.white === socket.id) ||
+      (color === "b" && room.black === socket.id);
+
+    if (!isPlayer) {
+      return callback?.({
+        ok: false,
+        error: "شما بازیکن این مسابقه نیستید."
+      });
+    }
+
+    if (room.game.isGameOver()) {
+      return callback?.({
+        ok: false,
+        error: "بازی تمام شده است."
+      });
+    }
+
+    if (room.game.turn() !== color) {
+      return callback?.({
+        ok: false,
+        error: "نوبت شما نیست."
+      });
+    }
+
+    if (
+      !move ||
+      typeof move.from !== "string" ||
+      typeof move.to !== "string"
+    ) {
+      return callback?.({
+        ok: false,
+        error: "اطلاعات حرکت نامعتبر است."
+      });
+    }
+
+    try {
+      const result = room.game.move({
+        from: move.from,
+        to: move.to,
+        promotion: move.promotion || "q"
+      });
+
+      if (!result) {
+        return callback?.({
+          ok: false,
+          error: "حرکت نامعتبر است."
+        });
+      }
+
+      callback?.({ ok: true });
+
+      sendRoom(room);
+      io.to(code).emit("moveMade", result);
+
+    } catch (error) {
+      callback?.({
+        ok: false,
+        error: "حرکت نامعتبر است."
+      });
+    }
+  });
+
+  socket.on("leaveRoom", (callback) => {
+    disconnectPlayer(socket);
+    callback?.({ ok: true });
+  });
+
+  socket.on("disconnect", () => {
+    disconnectPlayer(socket);
+  });
+
+});
+
+const PORT = process.env.PORT || 3000;
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Atomic Chess server running on port ${PORT}`);
+});
