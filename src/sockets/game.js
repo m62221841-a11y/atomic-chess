@@ -1,10 +1,12 @@
-
 const { pool } = require("../config/database");
+
 const {
   createGame,
   loadGame,
   getGameState,
-  playMove
+  getGameResult,
+  playMove,
+  getLegalMoves
 } = require("../services/chess");
 
 const drawOffers = new Map();
@@ -17,32 +19,36 @@ function getGameRoom(code) {
   return `game:${code}`;
 }
 
-function getGameResult(game) {
-  if (!game.isGameOver()) {
-    return null;
+function normalizeCode(code) {
+  const value = String(code || "").trim().toUpperCase();
+
+  if (!/^[A-F0-9]{8}$/.test(value)) {
+    throw new Error("کد اتاق معتبر نیست.");
   }
 
-  if (game.isCheckmate()) {
-    return {
-      result: game.turn() === "w" ? "0-1" : "1-0",
-      reason: "checkmate"
-    };
-  }
-
-  return {
-    result: "1/2-1/2",
-    reason: game.isStalemate()
-      ? "stalemate"
-      : game.isThreefoldRepetition()
-        ? "threefold_repetition"
-        : game.isInsufficientMaterial()
-          ? "insufficient_material"
-          : "draw"
-  };
+  return value;
 }
 
-async function getRoomAndPlayer(roomCode, userId) {
-  const result = await pool.query(
+function reply(callback, data) {
+  if (typeof callback === "function") {
+    callback(data);
+  }
+}
+
+function getPlayerColor(room, userId) {
+  if (String(room.white_player_id) === String(userId)) {
+    return "white";
+  }
+
+  if (String(room.black_player_id) === String(userId)) {
+    return "black";
+  }
+
+  return null;
+}
+
+async function getRoomAndPlayer(roomCode, userId, client = pool) {
+  const result = await client.query(
     `SELECT *
      FROM rooms
      WHERE room_code = $1`,
@@ -55,27 +61,24 @@ async function getRoomAndPlayer(roomCode, userId) {
     throw new Error("اتاق پیدا نشد.");
   }
 
-  const isWhite = String(room.white_player_id) === String(userId);
-  const isBlack = String(room.black_player_id) === String(userId);
+  const color = getPlayerColor(room, userId);
 
-  if (!isWhite && !isBlack) {
+  if (!color) {
     throw new Error("شما بازیکن این اتاق نیستید.");
   }
 
-  return {
-    room,
-    color: isWhite ? "white" : "black"
-  };
+  return { room, color };
 }
 
-async function getOrCreateGame(room) {
-  const existing = await pool.query(
+async function getOrCreateGame(client, room) {
+  const existing = await client.query(
     `SELECT *
      FROM games
      WHERE room_id = $1
        AND status = 'playing'
      ORDER BY started_at DESC
-     LIMIT 1`,
+     LIMIT 1
+     FOR UPDATE`,
     [room.id]
   );
 
@@ -84,9 +87,8 @@ async function getOrCreateGame(room) {
   }
 
   const chess = createGame();
-  const state = getGameState(chess);
 
-  const created = await pool.query(
+  const created = await client.query(
     `INSERT INTO games (
        room_id,
        white_player_id,
@@ -103,13 +105,67 @@ async function getOrCreateGame(room) {
       room.id,
       room.white_player_id,
       room.black_player_id,
-      state.fen,
-      state.pgn,
-      state.turn
+      chess.fen(),
+      chess.pgn(),
+      chess.turn()
     ]
   );
 
   return created.rows[0];
+}
+
+function getOutcomeForResignation(color) {
+  return color === "white" ? "black_win" : "white_win";
+}
+
+async function finishGame(roomId, result) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const gameResult = await client.query(
+      `SELECT id
+       FROM games
+       WHERE room_id = $1
+         AND status = 'playing'
+       ORDER BY started_at DESC
+       LIMIT 1
+       FOR UPDATE`,
+      [roomId]
+    );
+
+    const game = gameResult.rows[0];
+
+    if (!game) {
+      throw new Error("بازی فعالی پیدا نشد.");
+    }
+
+    await client.query(
+      `UPDATE games
+       SET status = 'finished',
+           result = $1,
+           ended_at = NOW()
+       WHERE id = $2`,
+      [result, game.id]
+    );
+
+    await client.query(
+      `UPDATE rooms
+       SET status = 'finished'
+       WHERE id = $1`,
+      [roomId]
+    );
+
+    await client.query("COMMIT");
+
+    return game.id;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 function registerGameSocket(io) {
@@ -121,67 +177,139 @@ function registerGameSocket(io) {
       return;
     }
 
-    socket.on("game:join", async (payload = {}, callback = () => {}) => {
+    // ورود به صفحه بازی
+    socket.on("game:join", async (payload = {}, callback) => {
       try {
-        const roomCode = String(payload.roomCode || "")
-          .trim()
-          .toUpperCase();
+        const roomCode = normalizeCode(payload.roomCode);
 
-        if (!/^[A-F0-9]{8}$/.test(roomCode)) {
-          throw new Error("کد اتاق معتبر نیست.");
+        const client = await pool.connect();
+
+        let room;
+        let gameRow;
+
+        try {
+          await client.query("BEGIN");
+
+          const roomResult = await client.query(
+            `SELECT *
+             FROM rooms
+             WHERE room_code = $1
+             FOR UPDATE`,
+            [roomCode]
+          );
+
+          room = roomResult.rows[0];
+
+          if (!room) {
+            throw new Error("اتاق پیدا نشد.");
+          }
+
+          const color = getPlayerColor(room, userId);
+
+          if (!color) {
+            throw new Error("شما عضو این اتاق نیستید.");
+          }
+
+          if (!room.white_player_id || !room.black_player_id) {
+            throw new Error("هنوز هر دو بازیکن وارد اتاق نشده‌اند.");
+          }
+
+          if (["closed", "finished"].includes(room.status)) {
+            throw new Error("این اتاق دیگر فعال نیست.");
+          }
+
+          gameRow = await getOrCreateGame(client, room);
+
+          await client.query("COMMIT");
+
+          room.playerColor = color;
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
         }
 
-        const { room, color } = await getRoomAndPlayer(
-          roomCode,
-          userId
-        );
-
-        if (!room.white_player_id || !room.black_player_id) {
-          throw new Error("هنوز هر دو بازیکن وارد اتاق نشده‌اند.");
-        }
-
-        if (room.status === "closed" || room.status === "finished") {
-          throw new Error("این اتاق دیگر فعال نیست.");
-        }
-
-        const gameRow = await getOrCreateGame(room);
         const chess = loadGame(gameRow.fen);
 
         await socket.join(getGameRoom(roomCode));
 
-        callback({
+        reply(callback, {
           success: true,
-          color,
           roomCode,
+          color: room.playerColor,
           game: getGameState(chess),
           pgn: gameRow.pgn
         });
 
-        socket.to(getGameRoom(roomCode)).emit("game:player-connected", {
-          userId,
-          color
-        });
+        socket.to(getGameRoom(roomCode)).emit(
+          "game:player-connected",
+          {
+            userId,
+            color: room.playerColor
+          }
+        );
       } catch (error) {
-        callback({
+        reply(callback, {
           success: false,
           message: error.message || "ورود به بازی انجام نشد."
         });
       }
     });
 
-    socket.on("game:move", async (payload = {}, callback = () => {}) => {
-      const client = await pool.connect();
-
+    // دریافت حرکت‌های مجاز
+    socket.on("game:legal-moves", async (payload = {}, callback) => {
       try {
-        const roomCode = String(payload.roomCode || "")
-          .trim()
-          .toUpperCase();
+        const roomCode = normalizeCode(payload.roomCode);
+        const { room, color } = await getRoomAndPlayer(
+          roomCode,
+          userId
+        );
 
-        if (!/^[A-F0-9]{8}$/.test(roomCode)) {
-          throw new Error("کد اتاق معتبر نیست.");
+        const result = await pool.query(
+          `SELECT fen
+           FROM games
+           WHERE room_id = $1
+             AND status = 'playing'
+           ORDER BY started_at DESC
+           LIMIT 1`,
+          [room.id]
+        );
+
+        if (!result.rows[0]) {
+          throw new Error("بازی فعالی پیدا نشد.");
         }
 
+        const chess = loadGame(result.rows[0].fen);
+
+        if (
+          (chess.turn() === "w" ? "white" : "black") !== color
+        ) {
+          throw new Error("الان نوبت شما نیست.");
+        }
+
+        reply(callback, {
+          success: true,
+          moves: getLegalMoves(chess, payload.square || null)
+        });
+      } catch (error) {
+        reply(callback, {
+          success: false,
+          message: error.message
+        });
+      }
+    });
+
+    // ثبت حرکت
+    socket.on("game:move", async (payload = {}, callback) => {
+      const client = await pool.connect();
+      let transactionStarted = false;
+
+      try {
+        const roomCode = normalizeCode(payload.roomCode);
+
         await client.query("BEGIN");
+        transactionStarted = true;
 
         const roomResult = await client.query(
           `SELECT *
@@ -197,11 +325,10 @@ function registerGameSocket(io) {
           throw new Error("اتاق پیدا نشد.");
         }
 
-        const isWhite = String(room.white_player_id) === String(userId);
-        const isBlack = String(room.black_player_id) === String(userId);
+        const color = getPlayerColor(room, userId);
 
-        if (!isWhite && !isBlack) {
-          throw new Error("شما بازیکن این اتاق نیستید.");
+        if (!color) {
+          throw new Error("شما عضو این اتاق نیستید.");
         }
 
         const gameResult = await client.query(
@@ -222,14 +349,15 @@ function registerGameSocket(io) {
         }
 
         const chess = loadGame(gameRow.fen);
-        const expectedColor = chess.turn() === "w" ? "white" : "black";
-        const playerColor = isWhite ? "white" : "black";
 
-        if (playerColor !== expectedColor) {
+        const currentTurn =
+          chess.turn() === "w" ? "white" : "black";
+
+        if (currentTurn !== color) {
           throw new Error("الان نوبت شما نیست.");
         }
 
-        const move = playMove(chess, {
+        const moveResult = playMove(chess, {
           from: payload.from,
           to: payload.to,
           promotion: payload.promotion
@@ -256,10 +384,10 @@ function registerGameSocket(io) {
             gameRow.id,
             moveNumber,
             userId,
-            move.san,
-            move.from,
-            move.to,
-            move.promotion || null,
+            moveResult.move.san,
+            moveResult.move.from,
+            moveResult.move.to,
+            moveResult.move.promotion || null,
             state.fen
           ]
         );
@@ -271,19 +399,22 @@ function registerGameSocket(io) {
                turn = $3,
                status = $4,
                result = $5,
-               ended_at = CASE WHEN $4 = 'finished' THEN NOW() ELSE ended_at END
+               ended_at = CASE
+                 WHEN $4 = 'finished' THEN NOW()
+                 ELSE ended_at
+               END
            WHERE id = $6`,
           [
             state.fen,
             state.pgn,
-            state.turn,
-            outcome ? "finished" : "playing",
-            outcome?.result || null,
+            chess.turn(),
+            outcome.finished ? "finished" : "playing",
+            outcome.finished ? outcome.result : null,
             gameRow.id
           ]
         );
 
-        if (outcome) {
+        if (outcome.finished) {
           await client.query(
             `UPDATE rooms
              SET status = 'finished'
@@ -293,25 +424,28 @@ function registerGameSocket(io) {
         }
 
         await client.query("COMMIT");
+        transactionStarted = false;
 
         drawOffers.delete(roomCode);
 
-        io.to(getGameRoom(roomCode)).emit("game:updated", {
-          move,
+        const update = {
+          move: moveResult.move,
           game: state,
-          outcome
-        });
+          outcome: outcome.finished ? outcome : null
+        };
 
-        callback({
+        io.to(getGameRoom(roomCode)).emit("game:updated", update);
+
+        reply(callback, {
           success: true,
-          move,
-          game: state,
-          outcome
+          ...update
         });
       } catch (error) {
-        await client.query("ROLLBACK");
+        if (transactionStarted) {
+          await client.query("ROLLBACK").catch(() => {});
+        }
 
-        callback({
+        reply(callback, {
           success: false,
           message: error.message || "ثبت حرکت انجام نشد."
         });
@@ -320,50 +454,65 @@ function registerGameSocket(io) {
       }
     });
 
-    socket.on("game:offer-draw", async (payload = {}, callback = () => {}) => {
+    // پیشنهاد مساوی
+    socket.on("game:offer-draw", async (payload = {}, callback) => {
       try {
-        const roomCode = String(payload.roomCode || "")
-          .trim()
-          .toUpperCase();
+        const roomCode = normalizeCode(payload.roomCode);
+        const { room, color } = await getRoomAndPlayer(
+          roomCode,
+          userId
+        );
 
-        const { color } = await getRoomAndPlayer(roomCode, userId);
+        if (room.status !== "playing") {
+          throw new Error("این بازی در حال اجرا نیست.");
+        }
 
-        if (drawOffers.has(roomCode)) {
+        const currentOffer = drawOffers.get(roomCode);
+
+        if (
+          currentOffer &&
+          Date.now() - currentOffer.createdAt < 60000
+        ) {
           throw new Error("یک پیشنهاد مساوی در حال بررسی است.");
         }
 
         drawOffers.set(roomCode, {
           offeredBy: userId,
-          color
+          color,
+          createdAt: Date.now()
         });
 
-        socket.to(getGameRoom(roomCode)).emit("game:draw-offered", {
-          userId,
-          color
-        });
+        socket.to(getGameRoom(roomCode)).emit(
+          "game:draw-offered",
+          {
+            userId,
+            color
+          }
+        );
 
-        callback({ success: true });
+        reply(callback, { success: true });
       } catch (error) {
-        callback({
+        reply(callback, {
           success: false,
           message: error.message
         });
       }
     });
 
-    socket.on("game:respond-draw", async (payload = {}, callback = () => {}) => {
+    // پاسخ به پیشنهاد مساوی
+    socket.on("game:respond-draw", async (payload = {}, callback) => {
       try {
-        const roomCode = String(payload.roomCode || "")
-          .trim()
-          .toUpperCase();
-
+        const roomCode = normalizeCode(payload.roomCode);
         const offer = drawOffers.get(roomCode);
 
         if (!offer) {
           throw new Error("پیشنهاد مساوی فعالی وجود ندارد.");
         }
 
-        const { room, color } = await getRoomAndPlayer(roomCode, userId);
+        const { room } = await getRoomAndPlayer(
+          roomCode,
+          userId
+        );
 
         if (String(offer.offeredBy) === String(userId)) {
           throw new Error("نمی‌توانید به پیشنهاد خودتان پاسخ دهید.");
@@ -372,83 +521,53 @@ function registerGameSocket(io) {
         if (payload.accept !== true) {
           drawOffers.delete(roomCode);
 
-          io.to(getGameRoom(roomCode)).emit("game:draw-declined", {
-            userId
+          io.to(getGameRoom(roomCode)).emit(
+            "game:draw-declined",
+            { userId }
+          );
+
+          reply(callback, {
+            success: true,
+            accepted: false
           });
 
-          callback({ success: true, accepted: false });
           return;
         }
 
-        const result = await pool.query(
-          `UPDATE games
-           SET status = 'finished',
-               result = '1/2-1/2',
-               ended_at = NOW()
-           WHERE room_id = $1
-             AND status = 'playing'
-           RETURNING id`,
-          [room.id]
-        );
-
-        if (!result.rows[0]) {
-          throw new Error("بازی فعالی برای مساوی کردن پیدا نشد.");
-        }
-
-        await pool.query(
-          `UPDATE rooms
-           SET status = 'finished'
-           WHERE id = $1`,
-          [room.id]
-        );
+        await finishGame(room.id, "draw");
 
         drawOffers.delete(roomCode);
 
         io.to(getGameRoom(roomCode)).emit("game:finished", {
-          result: "1/2-1/2",
+          result: "draw",
           reason: "agreement"
         });
 
-        callback({ success: true, accepted: true });
+        reply(callback, {
+          success: true,
+          accepted: true
+        });
       } catch (error) {
-        callback({
+        reply(callback, {
           success: false,
           message: error.message
         });
       }
     });
 
-    socket.on("game:resign", async (payload = {}, callback = () => {}) => {
+    // تسلیم شدن
+    socket.on("game:resign", async (payload = {}, callback) => {
       try {
-        const roomCode = String(payload.roomCode || "")
-          .trim()
-          .toUpperCase();
+        const roomCode = normalizeCode(payload.roomCode);
 
-        const { room, color } = await getRoomAndPlayer(roomCode, userId);
-
-        const result = color === "white" ? "0-1" : "1-0";
-
-        const updated = await pool.query(
-          `UPDATE games
-           SET status = 'finished',
-               result = $1,
-               ended_at = NOW()
-           WHERE room_id = $2
-             AND status = 'playing'
-           RETURNING id`,
-          [result, room.id]
+        const { room, color } = await getRoomAndPlayer(
+          roomCode,
+          userId
         );
 
-        if (!updated.rows[0]) {
-          throw new Error("بازی فعالی برای تسلیم شدن پیدا نشد.");
-        }
+        const result = getOutcomeForResignation(color);
 
-        await pool.query(
-          `UPDATE rooms
-           SET status = 'finished'
-           WHERE id = $1`,
-          [room.id]
-        );
+        await finishGame(room.id, result);
 
         drawOffers.delete(roomCode);
 
@@ -458,23 +577,25 @@ function registerGameSocket(io) {
           resignedBy: userId
         });
 
-        callback({ success: true });
+        reply(callback, { success: true });
       } catch (error) {
-        callback({
+        reply(callback, {
           success: false,
           message: error.message
         });
       }
     });
 
+    // خروج بازیکن از اتصال
     socket.on("disconnect", () => {
-      socket.rooms.forEach((roomName) => {
+      for (const roomName of socket.rooms) {
         if (roomName.startsWith("game:")) {
-          socket.to(roomName).emit("game:player-disconnected", {
-            userId
-          });
+          socket.to(roomName).emit(
+            "game:player-disconnected",
+            { userId }
+          );
         }
-      });
+      }
     });
   });
 }
