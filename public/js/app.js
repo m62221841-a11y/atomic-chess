@@ -18,10 +18,6 @@
     joiningInvitation: false
   };
 
-  // -----------------------------
-  // API
-  // -----------------------------
-
   async function apiRequest(path, options = {}) {
     const response = await fetch(`${API}${path}`, {
       credentials: "same-origin",
@@ -36,18 +32,12 @@
 
     if (!response.ok) {
       throw new Error(
-        data.message ||
-        data.error ||
-        "درخواست ناموفق بود."
+        data.message || data.error || "درخواست ناموفق بود."
       );
     }
 
     return data;
   }
-
-  // -----------------------------
-  // Notifications
-  // -----------------------------
 
   window.showToast = function (message, type = "info") {
     const container = $("#toast-container");
@@ -65,14 +55,9 @@
 
     setTimeout(() => {
       toast.classList.add("toast-hide");
-
       setTimeout(() => toast.remove(), 300);
     }, 3500);
   };
-
-  // -----------------------------
-  // Modal management
-  // -----------------------------
 
   function openModal(modal) {
     if (!modal) return;
@@ -112,10 +97,6 @@
     }
   });
 
-  // -----------------------------
-  // Authentication
-  // -----------------------------
-
   async function loadCurrentUser() {
     if (window.AtomicAuth?.loadCurrentUser) {
       state.currentUser =
@@ -142,10 +123,6 @@
     return false;
   }
 
-  // -----------------------------
-  // Room helpers
-  // -----------------------------
-
   function getRoomCode(room) {
     return String(room?.room_code || room?.code || "")
       .trim()
@@ -155,9 +132,7 @@
   function getRoomPlayers(room) {
     let count = 0;
 
-    if (room?.white_player_id) {
-      count++;
-    } else if (room?.owner_username) {
+    if (room?.white_player_id || room?.owner_username) {
       count++;
     }
 
@@ -202,19 +177,15 @@
     return card;
   }
 
-  // -----------------------------
-  // Load public rooms
-  // -----------------------------
-
   async function loadPublicRooms() {
     const container = $("#public-rooms");
 
     if (!container || state.loadingRooms) return;
 
     if (!window.AtomicAuth?.isLoggedIn) {
+      state.rooms = [];
       container.textContent =
         "برای مشاهده اتاق‌های عمومی ابتدا وارد حساب شو.";
-
       return;
     }
 
@@ -233,7 +204,6 @@
       if (state.rooms.length === 0) {
         container.textContent =
           "هنوز اتاق عمومی‌ای ساخته نشده است.";
-
         return;
       }
 
@@ -248,15 +218,10 @@
     }
   }
 
-  // -----------------------------
-  // Create room
-  // -----------------------------
-
   async function createRoom() {
     if (!requireLogin()) return;
 
     const form = $("#create-room-form");
-
     if (!form) return;
 
     const button = $("button[type='submit']", form);
@@ -275,8 +240,7 @@
         body: JSON.stringify(settings)
       });
 
-      const room = result.room;
-      const code = getRoomCode(room);
+      const code = getRoomCode(result.room);
 
       if (!code) {
         throw new Error("کد اتاق از سرور دریافت نشد.");
@@ -304,10 +268,6 @@
     }
   }
 
-  // -----------------------------
-  // Join room
-  // -----------------------------
-
   async function joinRoom(code) {
     if (!requireLogin()) return;
 
@@ -321,9 +281,7 @@
     try {
       await apiRequest(
         `/rooms/${encodeURIComponent(code)}/join`,
-        {
-          method: "POST"
-        }
+        { method: "POST" }
       );
 
       window.location.href =
@@ -333,10 +291,6 @@
       window.showToast(error.message, "error");
     }
   }
-
-  // -----------------------------
-  // Join by room code
-  // -----------------------------
 
   function setupJoinRoom() {
     const input = $("#room-code-input");
@@ -363,10 +317,6 @@
     });
   }
 
-  // -----------------------------
-  // Invitation handling
-  // -----------------------------
-
   async function joinInvitationRoom() {
     const code = state.pendingInvitationCode;
 
@@ -382,9 +332,7 @@
     try {
       await apiRequest(
         `/rooms/${encodeURIComponent(code)}/join`,
-        {
-          method: "POST"
-        }
+        { method: "POST" }
       );
 
       state.pendingInvitationCode = null;
@@ -413,8 +361,6 @@
       return true;
     }
 
-    // این لینک قبلاً به مرحله ورود به اتاق رسیده است.
-    // راه‌اندازی صفحه بازی بر عهده game.js است.
     if (alreadyJoined) return true;
 
     state.pendingInvitationCode = normalizedCode;
@@ -439,19 +385,13 @@
     return true;
   }
 
-  // -----------------------------
-  // Leaderboard
-  // -----------------------------
-
   async function loadLeaderboard() {
     const container = $("#leaderboard-list");
-
     if (!container) return;
 
     if (!window.AtomicAuth?.isLoggedIn) {
       container.textContent =
         "برای مشاهده جدول رتبه‌بندی وارد حساب شو.";
-
       return;
     }
 
@@ -466,7 +406,6 @@
       if (users.length === 0) {
         container.textContent =
           "هنوز بازیکنی در جدول امتیازات نیست.";
-
         return;
       }
 
@@ -491,15 +430,11 @@
         container.appendChild(item);
       });
 
-    } catch (error) {
+    } catch {
       container.textContent =
         "جدول رتبه‌بندی هنوز در سرور فعال نشده است.";
     }
   }
-
-  // -----------------------------
-  // Quick play
-  // -----------------------------
 
   async function quickPlay() {
     if (!requireLogin()) return;
@@ -527,20 +462,13 @@
     }
   }
 
-  // -----------------------------
-  // Events
-  // -----------------------------
-
   function setupEvents() {
-    const createButtons = [
+    [
       $("#create-room-button"),
       $("#create-room-card")
-    ];
-
-    createButtons.forEach((button) => {
+    ].forEach((button) => {
       button?.addEventListener("click", () => {
         if (!requireLogin()) return;
-
         openModal($("#create-room-modal"));
       });
     });
@@ -569,28 +497,22 @@
     );
   }
 
-  // -----------------------------
-  // Authentication change listener
-  // -----------------------------
-
   function setupAuthListener() {
-    document.addEventListener("atomic:auth-changed", async (event) => {
-      state.currentUser =
-        event.detail?.user || null;
+    // auth.js رویداد را روی window ارسال می‌کند.
+    window.addEventListener("atomic:auth-changed", async (event) => {
+      state.currentUser = event.detail?.user || null;
 
       if (state.pendingInvitationCode && state.currentUser) {
         await joinInvitationRoom();
         return;
       }
 
-      loadPublicRooms();
-      loadLeaderboard();
+      await Promise.all([
+        loadPublicRooms(),
+        loadLeaderboard()
+      ]);
     });
   }
-
-  // -----------------------------
-  // Initialize
-  // -----------------------------
 
   async function initialize() {
     setupAuthListener();
@@ -607,8 +529,10 @@
 
     await loadCurrentUser();
 
-    loadPublicRooms();
-    loadLeaderboard();
+    await Promise.all([
+      loadPublicRooms(),
+      loadLeaderboard()
+    ]);
 
     console.log("Atomic Chess initialized.");
   }
@@ -619,10 +543,6 @@
     initialize();
   }
 
-  // -----------------------------
-  // Public functions
-  // -----------------------------
-
   window.AtomicApp = {
     loadPublicRooms,
     loadLeaderboard,
@@ -632,5 +552,4 @@
     closeModal,
     closeAllModals
   };
-
 })();
