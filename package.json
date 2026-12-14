@@ -1,8 +1,9 @@
+
 {
   "name": "atomic-chess",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
-  "description": "Atomic Chess - online standard chess platform",
+  "description": "Atomic Chess - online standard chess platform with AI Player and AI Coach",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
@@ -23,7 +24,8 @@
     "express-session": "^1.18.1",
     "helmet": "^8.1.0",
     "pg": "^8.13.1",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "stockfish": "^19.0.2"
   },
   "devDependencies": {
     "nodemon": "^3.1.10"
