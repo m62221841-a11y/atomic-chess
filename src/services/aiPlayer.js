@@ -23,31 +23,34 @@ const DIFFICULTY_LEVELS = {
   }
 };
 
+const ENGINE_TIMEOUT = 30000;
+
 function getBestMove(fen, difficulty = "medium") {
   return new Promise((resolve, reject) => {
     let engine = null;
     let finished = false;
     let started = false;
+    let timeout = null;
 
-    const level =
-      DIFFICULTY_LEVELS[difficulty] ||
-      DIFFICULTY_LEVELS.medium;
-
-    const timeout = setTimeout(() => {
-      finish(new Error("زمان محاسبه حرکت هوش مصنوعی تمام شد."));
-    }, 30000);
+    const level = DIFFICULTY_LEVELS[difficulty];
 
     function finish(error, result) {
       if (finished) return;
 
       finished = true;
-      clearTimeout(timeout);
+
+      if (timeout) {
+        clearTimeout(timeout);
+      }
 
       if (engine) {
         try {
           engine.terminate();
-        } catch (e) {
-          // Engine already stopped.
+        } catch (shutdownError) {
+          console.error(
+            "Stockfish shutdown error:",
+            shutdownError.message
+          );
         }
       }
 
@@ -63,14 +66,26 @@ function getBestMove(fen, difficulty = "medium") {
         throw new Error("وضعیت صفحه شطرنج معتبر نیست.");
       }
 
+      if (!level) {
+        throw new Error("سطح سختی انتخاب‌شده معتبر نیست.");
+      }
+
       const game = new Chess(fen);
 
       if (game.isGameOver()) {
         throw new Error("بازی به پایان رسیده است.");
       }
 
+      timeout = setTimeout(() => {
+        finish(
+          new Error("زمان محاسبه حرکت هوش مصنوعی تمام شد.")
+        );
+      }, ENGINE_TIMEOUT);
+
       engine = createStockfish("lite-single", (line) => {
-        if (finished || typeof line !== "string") return;
+        if (finished || typeof line !== "string") {
+          return;
+        }
 
         const output = line.trim();
 
@@ -93,41 +108,42 @@ function getBestMove(fen, difficulty = "medium") {
 
         const match = output.match(/^bestmove\s+(\S+)/);
 
-        if (match) {
-          const bestMove = match[1];
+        if (!match) return;
 
-          if (bestMove === "(none)") {
+        const bestMove = match[1];
+
+        if (bestMove === "(none)") {
+          finish(
+            new Error("موتور نتوانست حرکت معتبری پیدا کند.")
+          );
+          return;
+        }
+
+        try {
+          const validationGame = new Chess(fen);
+
+          const move = validationGame.move({
+            from: bestMove.slice(0, 2),
+            to: bestMove.slice(2, 4),
+            promotion: bestMove[4] || "q"
+          });
+
+          if (!move) {
             finish(
-              new Error("موتور نتوانست حرکت معتبری پیدا کند.")
+              new Error("حرکت پیشنهادی موتور معتبر نیست.")
             );
             return;
           }
 
-          try {
-            const validationGame = new Chess(fen);
-            const move = validationGame.move({
-              from: bestMove.slice(0, 2),
-              to: bestMove.slice(2, 4),
-              promotion: bestMove[4] || "q"
-            });
-
-            if (!move) {
-              finish(
-                new Error("حرکت پیشنهادی موتور معتبر نیست.")
-              );
-              return;
-            }
-
-            finish(null, {
-              from: move.from,
-              to: move.to,
-              promotion: move.promotion || null,
-              san: move.san,
-              difficulty
-            });
-          } catch (error) {
-            finish(error);
-          }
+          finish(null, {
+            from: move.from,
+            to: move.to,
+            promotion: move.promotion || null,
+            san: move.san,
+            difficulty
+          });
+        } catch (error) {
+          finish(error);
         }
       });
 
