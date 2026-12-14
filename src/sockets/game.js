@@ -1,3 +1,4 @@
+
 const { pool } = require("../config/database");
 
 const {
@@ -10,6 +11,11 @@ const {
 } = require("../services/chess");
 
 const drawOffers = new Map();
+const ELO_K_FACTOR = 32;
+
+// -----------------------------
+// Helpers
+// -----------------------------
 
 function getSocketUserId(socket) {
   return socket.request?.session?.userId || null;
@@ -118,14 +124,217 @@ function getOutcomeForResignation(color) {
   return color === "white" ? "black_win" : "white_win";
 }
 
+// -----------------------------
+// Elo rating
+// -----------------------------
+
+function getExpectedScore(playerRating, opponentRating) {
+  return 1 / (
+    1 + Math.pow(10, (opponentRating - playerRating) / 400)
+  );
+}
+
+function getResultScores(result) {
+  if (result === "white_win" || result === "1-0") {
+    return { white: 1, black: 0 };
+  }
+
+  if (result === "black_win" || result === "0-1") {
+    return { white: 0, black: 1 };
+  }
+
+  if (
+    result === "draw" ||
+    result === "1/2-1/2"
+  ) {
+    return { white: 0.5, black: 0.5 };
+  }
+
+  throw new Error("نتیجه بازی برای محاسبه امتیاز معتبر نیست.");
+}
+
+async function updatePlayerRatings(client, game, result) {
+  const whiteId = game.white_player_id;
+  const blackId = game.black_player_id;
+
+  if (!whiteId || !blackId) {
+    return;
+  }
+
+  const scores = getResultScores(result);
+
+  // قفل بازیکنان با ترتیب ثابت برای جلوگیری از تداخل تراکنش‌ها
+  const usersResult = await client.query(
+    `SELECT id, rating
+     FROM users
+     WHERE id = ANY($1::bigint[])
+     ORDER BY id
+     FOR UPDATE`,
+    [[whiteId, blackId]]
+  );
+
+  const users = new Map(
+    usersResult.rows.map((user) => [
+      String(user.id),
+      user
+    ])
+  );
+
+  const white = users.get(String(whiteId));
+  const black = users.get(String(blackId));
+
+  if (!white || !black) {
+    throw new Error("اطلاعات یکی از بازیکنان برای ثبت نتیجه پیدا نشد.");
+  }
+
+  const whiteOldRating = Number(white.rating);
+  const blackOldRating = Number(black.rating);
+
+  const whiteExpected = getExpectedScore(
+    whiteOldRating,
+    blackOldRating
+  );
+
+  const blackExpected = getExpectedScore(
+    blackOldRating,
+    whiteOldRating
+  );
+
+  const whiteNewRating = Math.round(
+    whiteOldRating +
+    ELO_K_FACTOR * (scores.white - whiteExpected)
+  );
+
+  const blackNewRating = Math.round(
+    blackOldRating +
+    ELO_K_FACTOR * (scores.black - blackExpected)
+  );
+
+  const updates = [
+    {
+      id: whiteId,
+      oldRating: whiteOldRating,
+      newRating: whiteNewRating,
+      won: scores.white === 1 ? 1 : 0,
+      lost: scores.white === 0 ? 1 : 0,
+      drawn: scores.white === 0.5 ? 1 : 0
+    },
+    {
+      id: blackId,
+      oldRating: blackOldRating,
+      newRating: blackNewRating,
+      won: scores.black === 1 ? 1 : 0,
+      lost: scores.black === 0 ? 1 : 0,
+      drawn: scores.black === 0.5 ? 1 : 0
+    }
+  ];
+
+  for (const player of updates) {
+    await client.query(
+      `UPDATE users
+       SET rating = $1,
+           games_played = games_played + 1,
+           games_won = games_won + $2,
+           games_lost = games_lost + $3,
+           games_drawn = games_drawn + $4
+       WHERE id = $5`,
+      [
+        player.newRating,
+        player.won,
+        player.lost,
+        player.drawn,
+        player.id
+      ]
+    );
+
+    await client.query(
+      `INSERT INTO rating_history (
+         user_id,
+         game_id,
+         old_rating,
+         new_rating
+       )
+       VALUES ($1, $2, $3, $4)`,
+      [
+        player.id,
+        game.id,
+        player.oldRating,
+        player.newRating
+      ]
+    );
+  }
+
+  return {
+    white: {
+      oldRating: whiteOldRating,
+      newRating: whiteNewRating
+    },
+    black: {
+      oldRating: blackOldRating,
+      newRating: blackNewRating
+    }
+  };
+}
+
+// -----------------------------
+// Finish game inside transaction
+// -----------------------------
+
+async function completeGame(client, game, roomId, result) {
+  const updated = await client.query(
+    `UPDATE games
+     SET status = 'finished',
+         result = $1,
+         ended_at = NOW()
+     WHERE id = $2
+       AND status = 'playing'`,
+    [result, game.id]
+  );
+
+  // نتیجه قبلاً ثبت شده است.
+  if (updated.rowCount === 0) {
+    return null;
+  }
+
+  await client.query(
+    `UPDATE rooms
+     SET status = 'finished'
+     WHERE id = $1`,
+    [roomId]
+  );
+
+  const ratings = await updatePlayerRatings(
+    client,
+    game,
+    result
+  );
+
+  return ratings;
+}
+
 async function finishGame(roomId, result) {
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
+    // ترتیب قفل‌گذاری در همه مسیرها یکسان است.
+    const roomResult = await client.query(
+      `SELECT *
+       FROM rooms
+       WHERE id = $1
+       FOR UPDATE`,
+      [roomId]
+    );
+
+    const room = roomResult.rows[0];
+
+    if (!room) {
+      throw new Error("اتاق پیدا نشد.");
+    }
+
     const gameResult = await client.query(
-      `SELECT id
+      `SELECT *
        FROM games
        WHERE room_id = $1
          AND status = 'playing'
@@ -141,25 +350,20 @@ async function finishGame(roomId, result) {
       throw new Error("بازی فعالی پیدا نشد.");
     }
 
-    await client.query(
-      `UPDATE games
-       SET status = 'finished',
-           result = $1,
-           ended_at = NOW()
-       WHERE id = $2`,
-      [result, game.id]
-    );
-
-    await client.query(
-      `UPDATE rooms
-       SET status = 'finished'
-       WHERE id = $1`,
-      [roomId]
+    const ratings = await completeGame(
+      client,
+      game,
+      roomId,
+      result
     );
 
     await client.query("COMMIT");
 
-    return game.id;
+    return {
+      gameId: game.id,
+      ratings
+    };
+
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -167,6 +371,10 @@ async function finishGame(roomId, result) {
     client.release();
   }
 }
+
+// -----------------------------
+// Register game socket
+// -----------------------------
 
 function registerGameSocket(io) {
   io.on("connection", (socket) => {
@@ -177,11 +385,13 @@ function registerGameSocket(io) {
       return;
     }
 
-    // ورود به صفحه بازی
+    // -----------------------------
+    // Join game
+    // -----------------------------
+
     socket.on("game:join", async (payload = {}, callback) => {
       try {
         const roomCode = normalizeCode(payload.roomCode);
-
         const client = await pool.connect();
 
         let room;
@@ -221,8 +431,8 @@ function registerGameSocket(io) {
           gameRow = await getOrCreateGame(client, room);
 
           await client.query("COMMIT");
-
           room.playerColor = color;
+
         } catch (error) {
           await client.query("ROLLBACK");
           throw error;
@@ -249,6 +459,7 @@ function registerGameSocket(io) {
             color: room.playerColor
           }
         );
+
       } catch (error) {
         reply(callback, {
           success: false,
@@ -257,10 +468,14 @@ function registerGameSocket(io) {
       }
     });
 
-    // دریافت حرکت‌های مجاز
+    // -----------------------------
+    // Legal moves
+    // -----------------------------
+
     socket.on("game:legal-moves", async (payload = {}, callback) => {
       try {
         const roomCode = normalizeCode(payload.roomCode);
+
         const { room, color } = await getRoomAndPlayer(
           roomCode,
           userId
@@ -292,6 +507,7 @@ function registerGameSocket(io) {
           success: true,
           moves: getLegalMoves(chess, payload.square || null)
         });
+
       } catch (error) {
         reply(callback, {
           success: false,
@@ -300,13 +516,18 @@ function registerGameSocket(io) {
       }
     });
 
-    // ثبت حرکت
+    // -----------------------------
+    // Play move
+    // -----------------------------
+
     socket.on("game:move", async (payload = {}, callback) => {
-      const client = await pool.connect();
+      let client;
       let transactionStarted = false;
 
       try {
         const roomCode = normalizeCode(payload.roomCode);
+
+        client = await pool.connect();
 
         await client.query("BEGIN");
         transactionStarted = true;
@@ -363,7 +584,7 @@ function registerGameSocket(io) {
           promotion: payload.promotion
         });
 
-        const state = getGameState(chess);
+        const gameState = getGameState(chess);
         const outcome = getGameResult(chess);
 
         const moveNumber = chess.history().length;
@@ -388,38 +609,33 @@ function registerGameSocket(io) {
             moveResult.move.from,
             moveResult.move.to,
             moveResult.move.promotion || null,
-            state.fen
+            gameState.fen
           ]
         );
 
-        await client.query(
-          `UPDATE games
-           SET fen = $1,
-               pgn = $2,
-               turn = $3,
-               status = $4,
-               result = $5,
-               ended_at = CASE
-                 WHEN $4 = 'finished' THEN NOW()
-                 ELSE ended_at
-               END
-           WHERE id = $6`,
-          [
-            state.fen,
-            state.pgn,
-            chess.turn(),
-            outcome.finished ? "finished" : "playing",
-            outcome.finished ? outcome.result : null,
-            gameRow.id
-          ]
-        );
+        let ratings = null;
 
         if (outcome.finished) {
+          ratings = await completeGame(
+            client,
+            gameRow,
+            room.id,
+            outcome.result
+          );
+        } else {
           await client.query(
-            `UPDATE rooms
-             SET status = 'finished'
-             WHERE id = $1`,
-            [room.id]
+            `UPDATE games
+             SET fen = $1,
+                 pgn = $2,
+                 turn = $3
+             WHERE id = $4
+               AND status = 'playing'`,
+            [
+              gameState.fen,
+              gameState.pgn,
+              chess.turn(),
+              gameRow.id
+            ]
           );
         }
 
@@ -430,18 +646,23 @@ function registerGameSocket(io) {
 
         const update = {
           move: moveResult.move,
-          game: state,
-          outcome: outcome.finished ? outcome : null
+          game: gameState,
+          outcome: outcome.finished ? outcome : null,
+          ratings
         };
 
-        io.to(getGameRoom(roomCode)).emit("game:updated", update);
+        io.to(getGameRoom(roomCode)).emit(
+          "game:updated",
+          update
+        );
 
         reply(callback, {
           success: true,
           ...update
         });
+
       } catch (error) {
-        if (transactionStarted) {
+        if (transactionStarted && client) {
           await client.query("ROLLBACK").catch(() => {});
         }
 
@@ -449,15 +670,20 @@ function registerGameSocket(io) {
           success: false,
           message: error.message || "ثبت حرکت انجام نشد."
         });
+
       } finally {
-        client.release();
+        client?.release();
       }
     });
 
-    // پیشنهاد مساوی
+    // -----------------------------
+    // Offer draw
+    // -----------------------------
+
     socket.on("game:offer-draw", async (payload = {}, callback) => {
       try {
         const roomCode = normalizeCode(payload.roomCode);
+
         const { room, color } = await getRoomAndPlayer(
           roomCode,
           userId
@@ -491,6 +717,7 @@ function registerGameSocket(io) {
         );
 
         reply(callback, { success: true });
+
       } catch (error) {
         reply(callback, {
           success: false,
@@ -499,7 +726,10 @@ function registerGameSocket(io) {
       }
     });
 
-    // پاسخ به پیشنهاد مساوی
+    // -----------------------------
+    // Respond to draw
+    // -----------------------------
+
     socket.on("game:respond-draw", async (payload = {}, callback) => {
       try {
         const roomCode = normalizeCode(payload.roomCode);
@@ -509,10 +739,7 @@ function registerGameSocket(io) {
           throw new Error("پیشنهاد مساوی فعالی وجود ندارد.");
         }
 
-        const { room } = await getRoomAndPlayer(
-          roomCode,
-          userId
-        );
+        await getRoomAndPlayer(roomCode, userId);
 
         if (String(offer.offeredBy) === String(userId)) {
           throw new Error("نمی‌توانید به پیشنهاد خودتان پاسخ دهید.");
@@ -534,19 +761,33 @@ function registerGameSocket(io) {
           return;
         }
 
-        await finishGame(room.id, "draw");
+        const { room } = await getRoomAndPlayer(
+          roomCode,
+          userId
+        );
+
+        const finishResult = await finishGame(
+          room.id,
+          "draw"
+        );
 
         drawOffers.delete(roomCode);
 
-        io.to(getGameRoom(roomCode)).emit("game:finished", {
-          result: "draw",
-          reason: "agreement"
-        });
+        io.to(getGameRoom(roomCode)).emit(
+          "game:finished",
+          {
+            result: "draw",
+            reason: "agreement",
+            ratings: finishResult.ratings
+          }
+        );
 
         reply(callback, {
           success: true,
-          accepted: true
+          accepted: true,
+          ratings: finishResult.ratings
         });
+
       } catch (error) {
         reply(callback, {
           success: false,
@@ -555,7 +796,10 @@ function registerGameSocket(io) {
       }
     });
 
-    // تسلیم شدن
+    // -----------------------------
+    // Resign
+    // -----------------------------
+
     socket.on("game:resign", async (payload = {}, callback) => {
       try {
         const roomCode = normalizeCode(payload.roomCode);
@@ -567,17 +811,28 @@ function registerGameSocket(io) {
 
         const result = getOutcomeForResignation(color);
 
-        await finishGame(room.id, result);
+        const finishResult = await finishGame(
+          room.id,
+          result
+        );
 
         drawOffers.delete(roomCode);
 
-        io.to(getGameRoom(roomCode)).emit("game:finished", {
-          result,
-          reason: "resignation",
-          resignedBy: userId
+        io.to(getGameRoom(roomCode)).emit(
+          "game:finished",
+          {
+            result,
+            reason: "resignation",
+            resignedBy: userId,
+            ratings: finishResult.ratings
+          }
+        );
+
+        reply(callback, {
+          success: true,
+          ratings: finishResult.ratings
         });
 
-        reply(callback, { success: true });
       } catch (error) {
         reply(callback, {
           success: false,
@@ -586,7 +841,10 @@ function registerGameSocket(io) {
       }
     });
 
-    // خروج بازیکن از اتصال
+    // -----------------------------
+    // Disconnect
+    // -----------------------------
+
     socket.on("disconnect", () => {
       for (const roomName of socket.rooms) {
         if (roomName.startsWith("game:")) {
