@@ -7,7 +7,8 @@
   const state = {
     currentUser: null,
     isLoggedIn: false,
-    mode: "login"
+    mode: "login",
+    loading: false
   };
 
   const $ = (id) => document.getElementById(id);
@@ -17,16 +18,19 @@
       method: options.method || "GET",
       credentials: "same-origin",
       headers: {
-        "Content-Type": "application/json",
-        ...(options.headers || {})
+        "Content-Type": "application/json"
       },
-      body: options.body ? JSON.stringify(options.body) : undefined
+      body: options.body
+        ? JSON.stringify(options.body)
+        : undefined
     });
 
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(data.message || data.error || "درخواست ناموفق بود");
+      throw new Error(
+        data.message || data.error || "درخواست ناموفق بود."
+      );
     }
 
     return data;
@@ -35,15 +39,15 @@
   function notify(message, type = "info") {
     if (typeof window.showToast === "function") {
       window.showToast(message, type);
-      return;
+    } else {
+      console.log(`[${type}] ${message}`);
     }
-
-    console.log(`[${type}] ${message}`);
   }
 
   function setVisible(element, visible) {
-    if (!element) return;
-    element.classList.toggle("hidden", !visible);
+    if (element) {
+      element.classList.toggle("hidden", !visible);
+    }
   }
 
   function closeAuthModal() {
@@ -57,46 +61,43 @@
   function openAuthModal(mode = "login") {
     state.mode = mode === "register" ? "register" : "login";
 
+    const isRegister = state.mode === "register";
+
     const modal = $("auth-modal");
     const title = $("auth-title");
     const description = $("auth-description");
     const submit = $("auth-submit-button");
     const switchText = $("auth-switch-text");
     const switchButton = $("auth-switch-button");
-    const registerFields = $("register-fields");
-    const emailField = $("register-email-field");
 
     if (title) {
-      title.textContent =
-        state.mode === "login" ? "ورود به حساب" : "ساخت حساب کاربری";
+      title.textContent = isRegister
+        ? "ساخت حساب کاربری"
+        : "ورود به حساب";
     }
 
     if (description) {
-      description.textContent =
-        state.mode === "login"
-          ? "برای ادامه وارد حساب خود شوید"
-          : "اطلاعات خود را برای ساخت حساب وارد کنید";
+      description.textContent = isRegister
+        ? "اطلاعات خود را وارد کنید."
+        : "برای ادامه وارد حساب خود شوید.";
     }
 
     if (submit) {
-      submit.textContent =
-        state.mode === "login" ? "ورود" : "ثبت‌نام";
+      submit.textContent = isRegister ? "ثبت‌نام" : "ورود";
     }
 
     if (switchText) {
-      switchText.textContent =
-        state.mode === "login"
-          ? "حساب کاربری ندارید؟"
-          : "قبلاً حساب ساخته‌اید؟";
+      switchText.textContent = isRegister
+        ? "قبلاً حساب ساخته‌اید؟"
+        : "حساب کاربری ندارید؟";
     }
 
     if (switchButton) {
-      switchButton.textContent =
-        state.mode === "login" ? "ثبت‌نام" : "ورود";
+      switchButton.textContent = isRegister ? "ورود" : "ثبت‌نام";
     }
 
-    setVisible(registerFields, state.mode === "register");
-    setVisible(emailField, state.mode === "register");
+    setVisible($("register-fields"), isRegister);
+    setVisible($("register-email-field"), isRegister);
 
     if (modal) {
       modal.classList.remove("hidden");
@@ -111,26 +112,26 @@
     const loginButton = $("login-button");
     const registerButton = $("register-button");
     const profileButton = $("profile-button");
-    const username = $("header-username");
-    const avatar = $("header-avatar");
 
     setVisible(loginButton, !user);
     setVisible(registerButton, !user);
     setVisible(profileButton, Boolean(user));
 
-    if (user) {
-      if (username) {
-        username.textContent =
-          user.display_name || user.username || "بازیکن";
-      }
+    if (!user) return;
 
-      if (avatar) {
-        avatar.textContent = (
-          user.display_name ||
-          user.username ||
-          "A"
-        ).charAt(0).toUpperCase();
-      }
+    const displayName =
+      user.display_name ||
+      user.displayName ||
+      user.username ||
+      "بازیکن";
+
+    if ($("header-username")) {
+      $("header-username").textContent = displayName;
+    }
+
+    if ($("header-avatar")) {
+      $("header-avatar").textContent =
+        displayName.charAt(0).toUpperCase();
     }
 
     renderProfile(user);
@@ -139,39 +140,35 @@
   function renderProfile(user) {
     if (!user) return;
 
-    const displayName = $("profile-display-name");
-    const username = $("profile-username");
-    const avatar = $("profile-avatar");
-    const rating = $("profile-rating");
-    const games = $("profile-games");
-    const wins = $("profile-wins");
+    const displayName =
+      user.display_name ||
+      user.displayName ||
+      user.username ||
+      "بازیکن";
 
-    if (displayName) {
-      displayName.textContent = user.display_name || user.username || "بازیکن";
+    if ($("profile-display-name")) {
+      $("profile-display-name").textContent = displayName;
     }
 
-    if (username) {
-      username.textContent = `@${user.username || ""}`;
+    if ($("profile-username")) {
+      $("profile-username").textContent = `@${user.username || ""}`;
     }
 
-    if (avatar) {
-      avatar.textContent = (
-        user.display_name ||
-        user.username ||
-        "A"
-      ).charAt(0).toUpperCase();
+    if ($("profile-avatar")) {
+      $("profile-avatar").textContent =
+        displayName.charAt(0).toUpperCase();
     }
 
-    if (rating) {
-      rating.textContent = user.rating ?? 1200;
+    if ($("profile-rating")) {
+      $("profile-rating").textContent = user.rating ?? 1200;
     }
 
-    if (games) {
-      games.textContent = user.games_played ?? 0;
+    if ($("profile-games")) {
+      $("profile-games").textContent = user.games_played ?? 0;
     }
 
-    if (wins) {
-      wins.textContent = user.games_won ?? 0;
+    if ($("profile-wins")) {
+      $("profile-wins").textContent = user.games_won ?? 0;
     }
   }
 
@@ -182,7 +179,7 @@
 
       renderUser(user);
       return user;
-    } catch (error) {
+    } catch {
       renderUser(null);
       return null;
     }
@@ -191,16 +188,22 @@
   async function handleAuthSubmit(event) {
     event.preventDefault();
 
+    if (state.loading) return;
+
     const submit = $("auth-submit-button");
-    const username = $("auth-username")?.value.trim();
+
+    const username = $("auth-username")?.value.trim() || "";
     const password = $("auth-password")?.value || "";
-    const displayName = $("auth-display-name")?.value.trim();
-    const email = $("auth-email")?.value.trim();
+    const displayName =
+      $("auth-display-name")?.value.trim() || "";
+    const email = $("auth-email")?.value.trim() || "";
 
     if (!username || !password) {
-      notify("نام کاربری و رمز عبور را وارد کنید", "error");
+      notify("نام کاربری و رمز عبور را وارد کنید.", "error");
       return;
     }
+
+    state.loading = true;
 
     const originalText = submit?.textContent;
 
@@ -213,9 +216,13 @@
       let data;
 
       if (state.mode === "login") {
+        // سرور identifier دریافت می‌کند، نه username
         data = await apiRequest("/login", {
           method: "POST",
-          body: { username, password }
+          body: {
+            identifier: username,
+            password
+          }
         });
       } else {
         data = await apiRequest("/register", {
@@ -240,8 +247,8 @@
 
       notify(
         state.mode === "login"
-          ? "با موفقیت وارد حساب شدید"
-          : "حساب کاربری با موفقیت ساخته شد",
+          ? "با موفقیت وارد حساب شدید."
+          : "حساب کاربری ساخته شد.",
         "success"
       );
 
@@ -250,39 +257,45 @@
           detail: { user: state.currentUser }
         })
       );
+
     } catch (error) {
-      notify(error.message || "خطا در ورود یا ثبت‌نام", "error");
+      notify(error.message || "خطا در ورود یا ثبت‌نام.", "error");
     } finally {
+      state.loading = false;
+
       if (submit) {
         submit.disabled = false;
-        submit.textContent = originalText || (
-          state.mode === "login" ? "ورود" : "ثبت‌نام"
-        );
+        submit.textContent =
+          originalText || (state.mode === "login" ? "ورود" : "ثبت‌نام");
       }
     }
   }
 
   async function logout() {
     try {
-      await apiRequest("/logout", { method: "POST" });
+      await apiRequest("/logout", {
+        method: "POST"
+      });
 
       renderUser(null);
 
       const profileModal = $("profile-modal");
+
       if (profileModal) {
         profileModal.classList.remove("active");
         profileModal.classList.add("hidden");
       }
 
-      notify("از حساب خود خارج شدید", "success");
+      notify("از حساب خود خارج شدید.", "success");
 
       window.dispatchEvent(
         new CustomEvent("atomic:auth-changed", {
           detail: { user: null }
         })
       );
+
     } catch (error) {
-      notify(error.message || "خروج از حساب ناموفق بود", "error");
+      notify(error.message || "خروج ناموفق بود.", "error");
     }
   }
 
@@ -295,6 +308,7 @@
     renderProfile(state.currentUser);
 
     const modal = $("profile-modal");
+
     if (modal) {
       modal.classList.remove("hidden");
       modal.classList.add("active");
@@ -312,7 +326,10 @@
 
     $("profile-button")?.addEventListener("click", openProfile);
 
-    $("auth-form")?.addEventListener("submit", handleAuthSubmit);
+    $("auth-form")?.addEventListener(
+      "submit",
+      handleAuthSubmit
+    );
 
     $("auth-switch-button")?.addEventListener("click", () => {
       openAuthModal(
@@ -340,6 +357,10 @@
 
   window.AtomicAuth = {
     get currentUser() {
+      return state.currentUser;
+    },
+
+    get user() {
       return state.currentUser;
     },
 
