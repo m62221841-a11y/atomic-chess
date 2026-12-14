@@ -1,466 +1,482 @@
+
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Atomic Chess | شطرنج اتمی</title>
-<script src="/socket.io/socket.io.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-:root {
-  --bg:#080610;
-  --panel:#120d20;
-  --purple:#a855f7;
-  --pink:#e879f9;
-  --text:#f7f0ff;
-  --muted:#a99bb9;
-  --border:#302044;
-}
-*{box-sizing:border-box}
-body{
-  margin:0;background:var(--bg);color:var(--text);
-  font-family:Vazirmatn,Tahoma,sans-serif;
-  min-height:100vh;
-  background-image:
-  radial-gradient(ellipse at 75% 0%,#52128a33,transparent 45%),
-  radial-gradient(ellipse at 0% 60%,#6414a322,transparent 40%);
-}
-button,input{font:inherit}
-button{cursor:pointer}
-.layout{display:flex;min-height:100vh}
-.sidebar{
-  width:245px;background:#0d0916;
-  border-left:1px solid var(--border);
-  padding:28px 18px;display:flex;flex-direction:column;
-  position:sticky;top:0;height:100vh;
-}
-.logo{display:flex;align-items:center;gap:12px;margin-bottom:45px}
-.logo-icon{
-  width:48px;height:48px;border-radius:15px;
-  display:grid;place-items:center;font-size:27px;
-  color:#e8b5ff;border:1px solid #a855f788;
-  background:#a855f722;box-shadow:0 0 25px #a855f744;
-}
-.logo strong{font-size:19px;line-height:1.2}
-.logo small{color:var(--pink);display:block;font-size:12px}
-.nav{display:grid;gap:9px}
-.nav a{
-  color:var(--muted);text-decoration:none;padding:13px;
-  border-radius:12px;display:flex;gap:12px;align-items:center;
-  transition:.2s
-}
-.nav a:hover,.nav a.active{
-  color:white;background:linear-gradient(90deg,#8426c544,#a855f722);
-  border:1px solid #a855f744;
-}
-.sidebar-bottom{margin-top:auto;border-top:1px solid var(--border);padding-top:20px}
-.profile{display:flex;align-items:center;gap:12px}
-.avatar{
-  width:42px;height:42px;border-radius:50%;
-  display:grid;place-items:center;background:linear-gradient(135deg,#a855f7,#581c87);
-  font-size:21px
-}
-.profile small{display:block;color:var(--muted)}
-main{flex:1;min-width:0;padding:30px 4%;max-width:1500px;margin:auto;width:100%}
-.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px}
-.topbar small{color:var(--muted)}
-.online{color:#86efac;font-size:13px}
-.dot{display:inline-block;width:8px;height:8px;background:#4ade80;border-radius:50%;margin-left:7px;box-shadow:0 0 10px #4ade80}
-.hero{
-  position:relative;overflow:hidden;border:1px solid #7135a566;
-  border-radius:24px;padding:38px;
-  background:linear-gradient(115deg,#170d28,#100b1b 65%,#28103d);
-  box-shadow:0 15px 65px #7e22ce16;
-}
-.hero:after{
-  content:"♞";position:absolute;left:8%;top:-35px;
-  font-size:220px;color:#c084fc13;pointer-events:none;
-  text-shadow:0 0 50px #a855f733;
-}
-.hero h1{font-size:clamp(28px,4vw,47px);margin:0 0 10px}
-.hero h1 span{color:#d8a4ff;text-shadow:0 0 24px #a855f7}
-.hero p{color:#c4b5d0;max-width:550px;line-height:2}
-.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
-.btn{
-  border:1px solid #a855f7;background:linear-gradient(120deg,#9333ea,#6b21a8);
-  color:white;padding:12px 22px;border-radius:12px;
-  box-shadow:0 0 20px #9333ea33;font-weight:700;
-}
-.btn:hover{filter:brightness(1.2);transform:translateY(-1px)}
-.btn.secondary{background:#ffffff08;border-color:#69418a;box-shadow:none}
-.section-title{display:flex;justify-content:space-between;align-items:center;margin:30px 0 15px}
-.section-title h2{font-size:19px;margin:0}
-.section-title span{font-size:12px;color:var(--muted)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.stat,.card{
-  background:linear-gradient(145deg,#171024,#100c19);
-  border:1px solid var(--border);border-radius:17px;padding:20px;
-}
-.stat-icon{font-size:25px}
-.stat strong{display:block;font-size:18px;margin-top:8px}
-.stat small{color:var(--muted)}
-.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px}
-.card h3{margin:0 0 12px;font-size:16px}
-.card p{color:var(--muted);font-size:13px;line-height:1.8}
-.league{
-  display:flex;align-items:center;gap:13px;padding:12px 0;
-  border-bottom:1px solid #ffffff0d
-}
-.league:last-child{border:0}
-.league-icon{
-  width:42px;height:42px;border-radius:12px;
-  background:#a855f722;display:grid;place-items:center;font-size:21px
-}
-.league strong{font-size:14px}
-.league small{display:block;color:var(--muted);font-size:11px}
-.tag{margin-right:auto;color:#d8a4ff;font-size:11px}
-.room-panel{display:none;margin-top:20px}
-.room-panel.show{display:block}
-.room-code{color:#e9b5ff;font-size:24px;letter-spacing:5px;font-weight:800}
-input{
-  background:#090612;border:1px solid #49315d;color:white;
-  padding:12px;border-radius:10px;width:150px;outline:none
-}
-input:focus{border-color:var(--purple)}
-.game-area{display:none;margin-top:22px}
-.game-area.show{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px}
-.board-wrap{padding:14px;background:#130d20;border:1px solid var(--border);border-radius:18px}
-#board{
-  display:grid;grid-template-columns:repeat(8,1fr);
-  width:100%;max-width:560px;margin:auto;overflow:hidden;border-radius:8px;
-  border:3px solid #51306b;
-}
-.square{
-  aspect-ratio:1;display:grid;place-items:center;
-  font-size:clamp(23px,5vw,48px);cursor:pointer;position:relative;
-  user-select:none;
-}
-.light{background:#d9c9e6;color:#20102c}
-.dark{background:#76518e;color:#160c20}
-.square.selected{background:#d5a5ff!important}
-.square.target:after{
-  content:"";width:22%;height:22%;border-radius:50%;
-  background:#241032aa;position:absolute
-}
-.game-info{background:#130d20;border:1px solid var(--border);border-radius:18px;padding:18px}
-.game-info h3{margin-top:0}
-#status{color:#d8a4ff;font-size:13px;line-height:1.8}
-#roomInfo{font-size:12px;color:#c4b5d0;word-break:break-word}
-footer{text-align:center;color:#75677f;padding:30px;font-size:12px}
+  <meta
+    name="description"
+    content="Atomic Chess - پلتفرم آنلاین بازی شطرنج با دوستان"
+  >
 
-.game-view{display:none;max-width:1200px;margin:0 auto}
-.game-view.show{display:block}
-.layout.game-mode .sidebar{display:none}
-.layout.game-mode main{max-width:none;padding:22px 3%;width:100%}
-.layout.game-mode .home-content{display:none}
-.game-topbar{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:22px;flex-wrap:wrap}
-.game-topbar h1{font-size:25px;margin:16px 0 3px}
-.game-topbar small{color:var(--muted)}
-.invite-box{background:#130d20;border:1px solid var(--border);border-radius:16px;padding:15px;min-width:min(100%,390px)}
-.invite-box>span{font-weight:700;font-size:13px}
-.invite-row{display:flex;gap:8px;margin:9px 0}
-.invite-row input{width:100%;min-width:0;direction:ltr;text-align:left;font-size:12px}
-.invite-box>small{color:var(--muted);font-size:11px}
-.game-area.show{margin-top:0}
-@media(max-width:850px){
- .game-topbar{align-items:stretch}
- .invite-box{width:100%;min-width:0}
-}
-@media(max-width:850px){
- .sidebar{width:75px;padding:18px 9px}
- .logo{justify-content:center}.logo strong,.nav .nav-label,.profile div,.sidebar-bottom{display:none}
- .nav a{justify-content:center;font-size:20px;padding:13px 5px}
- .grid{grid-template-columns:1fr}
- .game-area.show{grid-template-columns:1fr}
- main{padding:20px 14px}
- .hero{padding:26px 20px}
-}
-@media(max-width:520px){
- .stats{grid-template-columns:1fr}
- .hero:after{font-size:130px}
- .topbar{font-size:13px}
-}
-</style>
+  <meta name="theme-color" content="#100d1c">
+
+  <title>Atomic Chess | شطرنج آنلاین</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+  <link
+    href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap"
+    rel="stylesheet"
+  >
+
+  <link rel="stylesheet" href="/css/style.css">
+
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/1.4.0/chess.min.js" defer></script>
+
+  <script src="/js/auth.js" defer></script>
+  <script src="/js/game.js" defer></script>
+  <script src="/js/app.js" defer></script>
 </head>
+
 <body>
-<div class="layout">
-<aside class="sidebar">
- <div class="logo">
-  <div class="logo-icon">♞</div>
-  <div><strong>ATOMIC</strong><small>CHESS</small></div>
- </div>
- <nav class="nav">
-  <a href="#" class="active">⌂ <span class="nav-label">خانه</span></a>
-  <a href="#create">♟ <span class="nav-label">بازی آنلاین</span></a>
-  <a href="#leagues">🏆 <span class="nav-label">لیگ‌ها</span></a>
-  <a href="#ranking">📊 <span class="nav-label">رده‌بندی</span></a>
-  <a href="#profile">👤 <span class="nav-label">پروفایل</span></a>
- </nav>
- <div class="sidebar-bottom">
-  <div class="profile">
-   <div class="avatar">♟</div>
-   <div><strong>بازیکن مهمان</strong><small>خوش آمدی!</small></div>
-  </div>
- </div>
-</aside>
+  <div class="app-shell">
 
-<main>
- <div id="homeView" class="home-content">
- <div class="topbar">
-  <div><strong>دنیای شطرنج اتمی</strong><br><small>رقابت کن، پیشرفت کن، قهرمان شو.</small></div>
-  <div class="online"><span class="dot"></span>آماده بازی</div>
- </div>
+    <!-- Header -->
+    <header class="topbar">
+      <a href="/" class="brand" aria-label="صفحه اصلی Atomic Chess">
+        <span class="brand-icon">♟</span>
+        <span class="brand-name">ATOMIC<span>CHESS</span></span>
+      </a>
 
- <section class="hero">
-  <h1>قدرتت را <span>آزاد کن!</span></h1>
-  <p>به دنیای شطرنج اتمی خوش آمدی؛ جایی که استراتژی، رقابت و هیجان در کنار هم قرار می‌گیرند.</p>
-  <div class="actions">
-   <button class="btn" id="create">✦ ساخت اتاق بازی</button>
-   <button class="btn secondary" onclick="document.getElementById('joinCode').focus()">ورود به اتاق ←</button>
-  </div>
-  <div class="room-panel" id="roomPanel">
-   <div class="card">
-    <strong>کد اتاق تو</strong>
-    <div class="room-code" id="roomCode">------</div>
-    <p>این کد را برای دوستت بفرست تا وارد بازی شود.</p>
-    <button class="btn secondary" id="copyCode">کپی کد</button>
-   </div>
-  </div>
- </section>
+      <nav class="main-nav">
+        <a href="#home" class="nav-link active">خانه</a>
+        <a href="#rooms" class="nav-link">اتاق‌ها</a>
+        <a href="#leaderboard" class="nav-link">جدول رتبه‌بندی</a>
+      </nav>
 
- <section class="stats">
-  <div class="stat"><div class="stat-icon">⚡</div><strong>بازی آنلاین</strong><small>رقابت با دوستان</small></div>
-  <div class="stat"><div class="stat-icon">🏆</div><strong>لیگ و تورنمنت</strong><small>رقابت برای قهرمانی</small></div>
-  <div class="stat"><div class="stat-icon">♛</div><strong>مسیر قهرمانی</strong><small>پیشرفت و ارتقای رتبه</small></div>
- </section>
+      <div class="header-actions">
+        <span class="online-indicator">
+          <span class="status-dot"></span>
+          <span id="online-count">آنلاین</span>
+        </span>
 
- <div class="grid">
-  <section id="leagues">
-   <div class="section-title"><h2>🏆 لیگ‌های رقابتی</h2><span>به‌زودی</span></div>
-   <div class="card">
-    <div class="league"><div class="league-icon">🥉</div><div><strong>لیگ برنز</strong><small>شروع مسیر قهرمانی</small></div><span class="tag">سطح ۱</span></div>
-    <div class="league"><div class="league-icon">🥈</div><div><strong>لیگ نقره‌ای</strong><small>برای بازیکنان پیشرفته</small></div><span class="tag">سطح ۲</span></div>
-    <div class="league"><div class="league-icon">🥇</div><div><strong>لیگ طلایی</strong><small>رقابت حرفه‌ای</small></div><span class="tag">سطح ۳</span></div>
-    <div class="league"><div class="league-icon">💎</div><div><strong>لیگ الماس</strong><small>قله افتخار</small></div><span class="tag">سطح ۴</span></div>
-   </div>
-  </section>
-  <section id="ranking">
-   <div class="section-title"><h2>♛ مسیر پیشرفت</h2><span>به‌زودی</span></div>
-   <div class="card">
-    <h3>قهرمان بعدی تویی؟</h3>
-    <p>در مسابقات شرکت کن، امتیاز جمع کن و برای رسیدن به بالاترین لیگ تلاش کن.</p>
-    <p>🏅 رتبه‌بندی بازیکنان</p>
-    <p>⚔️ مسابقات حذفی و گروهی</p>
-    <p>📈 آمار و تاریخچه بازی‌ها</p>
-   </div>
-  </section>
- </div>
+        <button
+          class="button button-outline"
+          id="login-button"
+          type="button"
+        >
+          ورود
+        </button>
 
- <footer>ATOMIC CHESS · بازی کن، رقابت کن، بدرخش 💜</footer>
- </div>
- <section id="gameView" class="game-view">
-  <div class="game-topbar">
-   <div>
-    <button class="btn secondary" id="backHome">← بازگشت به خانه</button>
-    <h1>♟️ اتاق بازی</h1>
-    <small id="gameRoomTitle">اتاق آنلاین</small>
-   </div>
-   <div class="invite-box">
-    <span>لینک دعوت</span>
-    <div class="invite-row">
-     <input id="inviteLink" readonly aria-label="لینک دعوت">
-     <button class="btn" id="copyLink">کپی لینک</button>
+        <button
+          class="button button-primary"
+          id="register-button"
+          type="button"
+        >
+          ثبت‌نام
+        </button>
+
+        <button
+          class="profile-button hidden"
+          id="profile-button"
+          type="button"
+        >
+          <span class="avatar" id="header-avatar">♟</span>
+          <span id="header-username">پروفایل</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="home">
+
+      <!-- Hero -->
+      <section class="hero-section">
+        <div class="hero-content">
+          <span class="eyebrow">
+            <span class="status-dot"></span>
+            میدان رقابت آنلاین
+          </span>
+
+          <h1>
+            حرکت بعدی
+            <span class="gradient-text">متعلق به توست</span>
+          </h1>
+
+          <p>
+            با دوستانت بازی کن، رتبه‌ات را بالا ببر و در لیگ‌های
+            شطرنج آنلاین رقابت کن.
+          </p>
+
+          <div class="hero-actions">
+            <button
+              class="button button-primary button-large"
+              id="quick-play-button"
+              type="button"
+            >
+              شروع بازی
+              <span>←</span>
+            </button>
+
+            <button
+              class="button button-outline button-large"
+              id="create-room-button"
+              type="button"
+            >
+              + ساخت اتاق
+            </button>
+          </div>
+
+          <div class="hero-stats">
+            <div>
+              <strong id="total-games">—</strong>
+              <span>بازی‌ها</span>
+            </div>
+
+            <div>
+              <strong id="total-players">—</strong>
+              <span>بازیکنان</span>
+            </div>
+
+            <div>
+              <strong id="total-rooms">—</strong>
+              <span>اتاق‌های فعال</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-board">
+          <div class="board-glow"></div>
+
+          <div class="chess-preview" aria-label="صفحه نمایشی شطرنج">
+            <span>♜</span><span>♞</span><span>♝</span><span>♛</span>
+            <span>♚</span><span>♝</span><span>♞</span><span>♜</span>
+
+            <span>♟</span><span>♟</span><span>♟</span><span>♟</span>
+            <span>♟</span><span>♟</span><span>♟</span><span>♟</span>
+
+            <span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span>
+
+            <span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span>
+
+            <span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span>
+
+            <span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span>
+
+            <span>♙</span><span>♙</span><span>♙</span><span>♙</span>
+            <span>♙</span><span>♙</span><span>♙</span><span>♙</span>
+
+            <span>♖</span><span>♘</span><span>♗</span><span>♕</span>
+            <span>♔</span><span>♗</span><span>♘</span><span>♖</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quick actions -->
+      <section class="quick-actions-section">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">شروع سریع</span>
+            <h2>بازی خودت را انتخاب کن</h2>
+          </div>
+        </div>
+
+        <div class="action-grid">
+
+          <article class="action-card">
+            <div class="action-icon">⚡</div>
+            <h3>بازی سریع</h3>
+            <p>سریع وارد یک بازی جدید شو.</p>
+            <button
+              class="button button-primary button-block"
+              id="quick-play-card"
+              type="button"
+            >
+              بازی کن
+            </button>
+          </article>
+
+          <article class="action-card">
+            <div class="action-icon">♟</div>
+            <h3>ساخت اتاق</h3>
+            <p>اتاق اختصاصی بساز و دوستت را دعوت کن.</p>
+            <button
+              class="button button-outline button-block"
+              id="create-room-card"
+              type="button"
+            >
+              ساخت اتاق
+            </button>
+          </article>
+
+          <article class="action-card">
+            <div class="action-icon">🔗</div>
+            <h3>ورود به اتاق</h3>
+            <p>با کد یا لینک دعوت وارد بازی شو.</p>
+
+            <div class="join-room-form">
+              <input
+                id="room-code-input"
+                type="text"
+                maxlength="8"
+                placeholder="کد اتاق"
+                autocomplete="off"
+                aria-label="کد اتاق"
+              >
+
+              <button
+                class="button button-primary"
+                id="join-room-button"
+                type="button"
+              >
+                ورود
+              </button>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- Public rooms -->
+      <section class="content-section" id="rooms">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">رقابت زنده</span>
+            <h2>اتاق‌های عمومی</h2>
+          </div>
+
+          <button
+            class="text-button"
+            id="refresh-rooms-button"
+            type="button"
+          >
+            بروزرسانی ↻
+          </button>
+        </div>
+
+        <div class="rooms-container" id="public-rooms">
+          <div class="empty-state">
+            <span>♟</span>
+            <p>در حال دریافت اتاق‌ها...</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Leaderboard -->
+      <section class="content-section" id="leaderboard">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">بهترین بازیکنان</span>
+            <h2>جدول رتبه‌بندی</h2>
+          </div>
+
+          <span class="section-note">بر اساس امتیاز</span>
+        </div>
+
+        <div class="leaderboard-container">
+          <div class="leaderboard-header">
+            <span>رتبه</span>
+            <span>بازیکن</span>
+            <span>امتیاز</span>
+          </div>
+
+          <div id="leaderboard-list">
+            <div class="empty-state">
+              <p>در حال دریافت رتبه‌بندی...</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Room creation modal -->
+    <div class="modal hidden" id="create-room-modal">
+      <div class="modal-backdrop" data-close-modal></div>
+
+      <section class="modal-card" role="dialog" aria-modal="true">
+        <button
+          class="modal-close"
+          type="button"
+          data-close-modal
+          aria-label="بستن"
+        >×</button>
+
+        <span class="modal-icon">♟</span>
+        <h2>ساخت اتاق جدید</h2>
+        <p>تنظیمات بازی خودت را انتخاب کن.</p>
+
+        <form id="create-room-form">
+
+          <label for="room-visibility">نوع اتاق</label>
+          <select id="room-visibility" name="visibility">
+            <option value="private">خصوصی</option>
+            <option value="public">عمومی</option>
+          </select>
+
+          <label for="room-time-control">زمان بازی</label>
+          <select id="room-time-control" name="timeControl">
+            <option value="1+0">۱ دقیقه</option>
+            <option value="3+0">۳ دقیقه</option>
+            <option value="3+2">۳ دقیقه + ۲ ثانیه</option>
+            <option value="5+0">۵ دقیقه</option>
+            <option value="5+3">۵ دقیقه + ۳ ثانیه</option>
+            <option value="10+0" selected>۱۰ دقیقه</option>
+            <option value="10+5">۱۰ دقیقه + ۵ ثانیه</option>
+            <option value="15+10">۱۵ دقیقه + ۱۰ ثانیه</option>
+            <option value="30+0">۳۰ دقیقه</option>
+          </select>
+
+          <button
+            class="button button-primary button-block"
+            type="submit"
+          >
+            ایجاد اتاق
+          </button>
+        </form>
+      </section>
     </div>
-    <small>لینک را برای دوستت بفرست تا مستقیم وارد همین اتاق شود.</small>
-   </div>
+
+    <!-- Authentication modal -->
+    <div class="modal hidden" id="auth-modal">
+      <div class="modal-backdrop" data-close-modal></div>
+
+      <section class="modal-card" role="dialog" aria-modal="true">
+        <button
+          class="modal-close"
+          type="button"
+          data-close-modal
+          aria-label="بستن"
+        >×</button>
+
+        <span class="modal-icon">♟</span>
+        <h2 id="auth-title">ورود به حساب</h2>
+        <p id="auth-description">برای ادامه وارد حساب خود شو.</p>
+
+        <form id="auth-form">
+          <div id="register-fields" class="hidden">
+            <label for="auth-display-name">نام نمایشی</label>
+            <input
+              id="auth-display-name"
+              name="displayName"
+              type="text"
+              maxlength="40"
+              placeholder="نام نمایشی"
+            >
+          </div>
+
+          <label for="auth-username">نام کاربری</label>
+          <input
+            id="auth-username"
+            name="username"
+            type="text"
+            required
+            minlength="3"
+            maxlength="20"
+            autocomplete="username"
+            placeholder="نام کاربری"
+          >
+
+          <div id="register-email-field" class="hidden">
+            <label for="auth-email">ایمیل (اختیاری)</label>
+            <input
+              id="auth-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              placeholder="example@email.com"
+            >
+          </div>
+
+          <label for="auth-password">رمز عبور</label>
+          <input
+            id="auth-password"
+            name="password"
+            type="password"
+            required
+            minlength="10"
+            autocomplete="current-password"
+            placeholder="رمز عبور"
+          >
+
+          <button
+            class="button button-primary button-block"
+            id="auth-submit-button"
+            type="submit"
+          >
+            ورود
+          </button>
+        </form>
+
+        <p class="auth-switch">
+          <span id="auth-switch-text">حساب نداری؟</span>
+          <button id="auth-switch-button" type="button">
+            ثبت‌نام
+          </button>
+        </p>
+      </section>
+    </div>
+
+    <!-- User profile modal -->
+    <div class="modal hidden" id="profile-modal">
+      <div class="modal-backdrop" data-close-modal></div>
+
+      <section class="modal-card" role="dialog" aria-modal="true">
+        <button
+          class="modal-close"
+          type="button"
+          data-close-modal
+          aria-label="بستن"
+        >×</button>
+
+        <span class="avatar profile-avatar" id="profile-avatar">♟</span>
+        <h2 id="profile-display-name">بازیکن</h2>
+        <p id="profile-username">@username</p>
+
+        <div class="profile-stats">
+          <div>
+            <strong id="profile-rating">1000</strong>
+            <span>امتیاز</span>
+          </div>
+          <div>
+            <strong id="profile-games">0</strong>
+            <span>بازی</span>
+          </div>
+          <div>
+            <strong id="profile-wins">0</strong>
+            <span>برد</span>
+          </div>
+        </div>
+
+        <button
+          class="button button-outline button-block"
+          id="logout-button"
+          type="button"
+        >
+          خروج از حساب
+        </button>
+      </section>
+    </div>
+
+    <!-- Notification -->
+    <div
+      class="toast-container"
+      id="toast-container"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <a href="/" class="brand footer-brand">
+        <span class="brand-icon">♟</span>
+        <span class="brand-name">ATOMIC<span>CHESS</span></span>
+      </a>
+
+      <p>یک حرکت می‌تواند همه‌چیز را تغییر دهد.</p>
+
+      <span class="footer-copy">
+        © 2026 Atomic Chess
+      </span>
+    </footer>
+
   </div>
-  <div class="game-area show" id="gameArea">
-   <div class="board-wrap"><div id="board"></div></div>
-   <div class="game-info">
-    <h3>وضعیت مسابقه</h3>
-    <p id="status">در حال اتصال...</p>
-    <p id="turn">نوبت سفید</p>
-    <p>رنگ شما: <strong id="myColor">در انتظار...</strong></p>
-    <p id="roomInfo"></p>
-    <button class="btn secondary" id="copyLinkSide">کپی لینک دعوت</button>
-   </div>
-  </div>
- </section>
-</main>
-</div>
-
-<script>
-const socket = io();
-const game = new Chess();
-const board = document.getElementById("board");
-const statusText = document.getElementById("status");
-const roomInfo = document.getElementById("roomInfo");
-const gameArea = document.getElementById("gameArea");
-const layout = document.querySelector(".layout");
-const gameView = document.getElementById("gameView");
-const inviteLink = document.getElementById("inviteLink");
-
-let myColor = "spectator";
-let selected = null;
-let targets = [];
-let currentCode = "";
-let joiningFromUrl = false;
-
-const symbols = {
- wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",
- bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"
-};
-
-function inviteUrl(code){
- return `${location.origin}/?room=${encodeURIComponent(code)}`;
-}
-
-function showGameView(code){
- currentCode = code;
- layout.classList.add("game-mode");
- gameView.classList.add("show");
- gameArea.classList.add("show");
- document.getElementById("gameRoomTitle").textContent = `کد اتاق: ${code}`;
- inviteLink.value = inviteUrl(code);
-}
-
-function updateRoomUrl(code){
- const url = new URL(location.href);
- url.searchParams.set("room", code);
- history.replaceState({}, "", url.pathname + url.search + url.hash);
-}
-
-function enterRoom(code){
- socket.emit("joinRoom", code, result=>{
-  if(!result || !result.ok){
-   if(joiningFromUrl){
-    joiningFromUrl = false;
-    history.replaceState({}, "", location.pathname);
-    alert(result?.error || "ورود به اتاق ناموفق بود.");
-   }else{
-    roomInfo.textContent = result?.error || "ورود ناموفق بود.";
-   }
-   return;
-  }
-  myColor = result.color;
-  currentCode = result.code;
-  showGameView(result.code);
-  updateRoomUrl(result.code);
-  document.getElementById("myColor").textContent =
-   myColor==="w"?"سفید":myColor==="b"?"سیاه":"تماشاگر";
-  roomInfo.textContent = `وارد اتاق ${result.code} شدی.`;
-  statusText.textContent = myColor==="spectator"
-   ?"در حال تماشای بازی."
-   :"به مسابقه خوش آمدی!";
-  render();
-  joiningFromUrl = false;
- });
-}
-
-function render(){
- board.innerHTML="";
- const files="abcdefgh";
- const ranks=myColor==="b"?[1,2,3,4,5,6,7,8]:[8,7,6,5,4,3,2,1];
- const cols=myColor==="b"?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
- ranks.forEach(rank=>{
-  cols.forEach(col=>{
-   const square=files[col]+rank;
-   const piece=game.get(square);
-   const cell=document.createElement("div");
-   const row=8-rank;
-   cell.className="square "+((row+col)%2?"dark":"light");
-   if(selected===square)cell.classList.add("selected");
-   if(targets.includes(square))cell.classList.add("target");
-   if(piece)cell.textContent=symbols[piece.color+piece.type];
-   cell.addEventListener("click",()=>clickSquare(square));
-   board.appendChild(cell);
-  });
- });
- document.getElementById("turn").textContent =
-  game.turn()==="w"?"نوبت سفید":"نوبت سیاه";
-}
-
-function clickSquare(square){
- if(myColor==="spectator"){
-  statusText.textContent="برای حرکت باید بازیکن باشید.";
-  return;
- }
- if(game.turn()!==myColor){
-  statusText.textContent="هنوز نوبت شما نیست.";
-  return;
- }
- if(selected&&targets.includes(square)){
-  socket.emit("makeMove",{from:selected,to:square,promotion:"q"},result=>{
-   if(!result||!result.ok)statusText.textContent=result?.error||"حرکت ناموفق بود.";
-  });
-  selected=null;targets=[];render();return;
- }
- const piece=game.get(square);
- if(piece&&piece.color===myColor){
-  selected=square;
-  targets=game.moves({square:square,verbose:true}).map(m=>m.to);
- }else{
-  selected=null;targets=[];
- }
- render();
-}
-
-document.getElementById("create").onclick=()=>{
- socket.emit("createRoom",result=>{
-  if(!result||!result.ok){alert("ساخت اتاق ناموفق بود.");return;}
-  myColor=result.color;
-  showGameView(result.code);
-  updateRoomUrl(result.code);
-  document.getElementById("myColor").textContent="سفید";
-  roomInfo.textContent="اتاق ساخته شد. لینک دعوت را برای دوستت بفرست.";
-  statusText.textContent="منتظر ورود بازیکن دوم...";
-  render();
- });
-};
-
-document.getElementById("join").onclick=()=>{
- const code=document.getElementById("joinCode").value.trim();
- if(!code){alert("لطفاً کد اتاق را وارد کن.");return;}
- enterRoom(code);
-};
-
-async function copyInviteLink(){
- if(!currentCode)return;
- const value=inviteUrl(currentCode);
- try{
-  await navigator.clipboard.writeText(value);
-  document.getElementById("copyLink").textContent="کپی شد ✓";
-  document.getElementById("copyLinkSide").textContent="کپی شد ✓";
- }catch{
-  inviteLink.focus();inviteLink.select();document.execCommand("copy");
-  document.getElementById("copyLink").textContent="کپی شد ✓";
- }
-}
-
-document.getElementById("copyLink").onclick=copyInviteLink;
-document.getElementById("copyLinkSide").onclick=copyInviteLink;
-document.getElementById("backHome").onclick=()=>{
- location.href=location.origin+location.pathname;
-};
-
-socket.on("connect",()=>{
- const code=new URLSearchParams(location.search).get("room");
- if(code){joiningFromUrl=true;enterRoom(code.toUpperCase());}
-});
-
-socket.on("gameState",state=>{
- if(!state||!state.fen)return;
- game.load(state.fen);selected=null;targets=[];render();
- if(state.gameOver)statusText.textContent=state.result==="checkmate"?"کیش و مات!":"بازی به پایان رسید.";
- else statusText.textContent="بازی در جریان است.";
-});
-
-socket.on("playerDisconnected",()=>{
- statusText.textContent="ارتباط یکی از بازیکنان قطع شد.";
-});
-render();
-</script>
 </body>
 </html>
