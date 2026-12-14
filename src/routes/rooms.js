@@ -1,4 +1,6 @@
 
+"use strict";
+
 const express = require("express");
 const crypto = require("crypto");
 const { pool } = require("../config/database");
@@ -9,16 +11,8 @@ const router = express.Router();
 router.use(requireAuth);
 
 const ALLOWED_TIME_CONTROLS = [
-  "1+0",
-  "2+1",
-  "3+0",
-  "3+2",
-  "5+0",
-  "5+3",
-  "10+0",
-  "10+5",
-  "15+10",
-  "30+0"
+  "1+0", "2+1", "3+0", "3+2", "5+0",
+  "5+3", "10+0", "10+5", "15+10", "30+0"
 ];
 
 function createRoomCode() {
@@ -148,9 +142,11 @@ router.post("/:code/join", async (req, res, next) => {
     });
   }
 
-  const client = await pool.connect();
+  let client;
 
   try {
+    client = await pool.connect();
+
     await client.query("BEGIN");
 
     const roomResult = await client.query(
@@ -165,6 +161,7 @@ router.post("/:code/join", async (req, res, next) => {
 
     if (!room || room.status === "closed" || room.status === "finished") {
       await client.query("ROLLBACK");
+
       return res.status(404).json({
         error: "اتاق پیدا نشد یا بسته شده است."
       });
@@ -178,6 +175,7 @@ router.post("/:code/join", async (req, res, next) => {
       color = "black";
     } else if (!room.white_player_id) {
       color = "white";
+
       await client.query(
         `UPDATE rooms
          SET white_player_id = $1
@@ -186,6 +184,7 @@ router.post("/:code/join", async (req, res, next) => {
       );
     } else if (!room.black_player_id) {
       color = "black";
+
       await client.query(
         `UPDATE rooms
          SET black_player_id = $1
@@ -194,6 +193,7 @@ router.post("/:code/join", async (req, res, next) => {
       );
     } else {
       await client.query("ROLLBACK");
+
       return res.status(409).json({
         error: "ظرفیت بازیکنان این اتاق تکمیل شده است."
       });
@@ -216,17 +216,22 @@ router.post("/:code/join", async (req, res, next) => {
 
     await client.query("COMMIT");
 
-    res.json({
+    return res.json({
       message: "با موفقیت وارد اتاق شدید.",
       room: updatedResult.rows[0],
       color,
       inviteLink: getRoomLink(code)
     });
   } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
+    if (client) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
+
     next(error);
   } finally {
-    client.release();
+    if (client) {
+      client.release();
+    }
   }
 });
 
@@ -282,7 +287,7 @@ router.get("/:code", async (req, res, next) => {
       });
     }
 
-    res.json({ room });
+    return res.json({ room });
   } catch (error) {
     next(error);
   }
@@ -298,9 +303,11 @@ router.post("/:code/leave", async (req, res, next) => {
     });
   }
 
-  const client = await pool.connect();
+  let client;
 
   try {
+    client = await pool.connect();
+
     await client.query("BEGIN");
 
     const result = await client.query(
@@ -315,6 +322,7 @@ router.post("/:code/leave", async (req, res, next) => {
 
     if (!room) {
       await client.query("ROLLBACK");
+
       return res.status(404).json({
         error: "اتاق پیدا نشد."
       });
@@ -322,6 +330,7 @@ router.post("/:code/leave", async (req, res, next) => {
 
     if (room.status === "playing") {
       await client.query("ROLLBACK");
+
       return res.status(409).json({
         error: "برای خروج از مسابقه در حال اجرا، از گزینه خروج داخل صفحه بازی استفاده کنید."
       });
@@ -329,6 +338,7 @@ router.post("/:code/leave", async (req, res, next) => {
 
     if (room.status === "closed" || room.status === "finished") {
       await client.query("ROLLBACK");
+
       return res.status(400).json({
         error: "این اتاق دیگر فعال نیست."
       });
@@ -339,6 +349,7 @@ router.post("/:code/leave", async (req, res, next) => {
 
     if (!isWhite && !isBlack) {
       await client.query("ROLLBACK");
+
       return res.status(403).json({
         error: "شما عضو این اتاق نیستید."
       });
@@ -371,14 +382,19 @@ router.post("/:code/leave", async (req, res, next) => {
 
     await client.query("COMMIT");
 
-    res.json({
+    return res.json({
       message: "از اتاق خارج شدید."
     });
   } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
+    if (client) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
+
     next(error);
   } finally {
-    client.release();
+    if (client) {
+      client.release();
+    }
   }
 });
 
