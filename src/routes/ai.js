@@ -21,6 +21,46 @@ const {
 const MAX_QUESTION_LENGTH = 2000;
 const MAX_CHAT_HISTORY = 10;
 
+// صف درخواست‌ها برای جلوگیری از تداخل نشست یک کاربر
+const sessionQueues = new Map();
+
+async function withSessionLock(sessionId, task) {
+  const key = String(sessionId);
+  const previous = sessionQueues.get(key) || Promise.resolve();
+
+  let release;
+  const current = new Promise((resolve) => {
+    release = resolve;
+  });
+
+  sessionQueues.set(key, current);
+
+  await previous.catch(() => {});
+
+  try {
+    return await task();
+  } finally {
+    release();
+
+    if (sessionQueues.get(key) === current) {
+      sessionQueues.delete(key);
+    }
+  }
+}
+
+// ذخیره مطمئن نشست
+function saveSession(req) {
+  return new Promise((resolve, reject) => {
+    req.session.save((error) => {
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
+    });
+  });
+}
+
 // بررسی ورود کاربر
 function requireLogin(req, res, next) {
   if (!req.session || !req.session.userId) {
@@ -59,7 +99,7 @@ router.post("/player/move", requireLogin, async (req, res) => {
     }
 
     const move = await getBestMove(
-      fen,
+      fen.trim(),
       selectedDifficulty
     );
 
@@ -78,21 +118,43 @@ router.post("/player/move", requireLogin, async (req, res) => {
 });
 
 // واردکردن PGN برای مربی
-router.post("/coach/import", requireLogin, (req, res) => {
-  // با شروع واردکردن PGN جدید، بازی و تاریخچه قبلی حذف می‌شود.
-  req.session.aiCoach = null;
-
+router.post("/coach/import", requireLogin, async (req, res) => {
   try {
     const { pgn } = req.body || {};
+
+    if (
+      typeof pgn !== "string" ||
+      !pgn.trim() ||
+      pgn.length > 100000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "فایل PGN خالی، نامعتبر یا بیش از حد طولانی است."
+      });
+    }
 
     const analysis = importPGN(pgn);
     const context = getGameContext(analysis);
 
-    req.session.aiCoach = {
-      context,
-      history: [],
-      importedAt: Date.now()
-    };
+    if (
+      typeof context !== "string" ||
+      !context.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "اطلاعات بازی برای تحلیل کافی نیست."
+      });
+    }
+
+    await withSessionLock(req.sessionID, async () => {
+      req.session.aiCoach = {
+        context,
+        history: [],
+        importedAt: Date.now()
+      };
+
+      await saveSession(req);
+    });
 
     return res.json({
       success: true,
@@ -101,80 +163,103 @@ router.post("/coach/import", requireLogin, (req, res) => {
       analysis
     });
   } catch (error) {
+    console.error("AI coach import error:", error);
+
     return res.status(400).json({
       success: false,
-      message:
-        error.message || "دریافت PGN ناموفق بود."
+      message: "دریافت PGN ناموفق بود. لطفاً فایل را بررسی کنید."
     });
   }
 });
 
 // گفت‌وگو با مربی پس از واردکردن PGN
 router.post("/coach/chat", requireLogin, async (req, res) => {
-  try {
-    const coachSession = req.session.aiCoach;
+  const { question } = req.body || {};
 
-    if (
-      !coachSession ||
-      typeof coachSession.context !== "string" ||
-      !coachSession.context.trim()
-    ) {
-      return res.status(403).json({
-        success: false,
-        message: "ابتدا باید PGN بازی خود را وارد کنید."
-      });
-    }
-
-    const { question } = req.body || {};
-
-    if (
-      typeof question !== "string" ||
-      !question.trim() ||
-      question.length > MAX_QUESTION_LENGTH
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "سؤال معتبر نیست یا بیش از حد طولانی است."
-      });
-    }
-
-    const history = Array.isArray(coachSession.history)
-      ? coachSession.history.slice(-MAX_CHAT_HISTORY)
-      : [];
-
-    const answer = await askCoach({
-      context: coachSession.context,
-      question: question.trim(),
-      history
+  if (
+    typeof question !== "string" ||
+    !question.trim() ||
+    question.length > MAX_QUESTION_LENGTH
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "سؤال معتبر نیست یا بیش از حد طولانی است."
     });
+  }
 
-    // فقط پس از دریافت پاسخ موفق، تاریخچه به‌روزرسانی می‌شود.
-    const updatedHistory = [
-      ...history,
-      {
-        role: "user",
-        content: question.trim()
-      },
-      {
-        role: "assistant",
-        content: answer
+  try {
+    const answer = await withSessionLock(
+      req.sessionID,
+      async () => {
+        const coachSession = req.session.aiCoach;
+
+        if (
+          !coachSession ||
+          typeof coachSession.context !== "string" ||
+          !coachSession.context.trim()
+        ) {
+          const error = new Error("PGN_REQUIRED");
+          error.code = "PGN_REQUIRED";
+          throw error;
+        }
+
+        const history = Array.isArray(coachSession.history)
+          ? coachSession.history.slice(-MAX_CHAT_HISTORY)
+          : [];
+
+        const cleanQuestion = question.trim();
+
+        const result = await askCoach({
+          context: coachSession.context,
+          question: cleanQuestion,
+          history
+        });
+
+        if (
+          typeof result !== "string" ||
+          !result.trim()
+        ) {
+          throw new Error("EMPTY_AI_RESPONSE");
+        }
+
+        const updatedHistory = [
+          ...history,
+          {
+            role: "user",
+            content: cleanQuestion
+          },
+          {
+            role: "assistant",
+            content: result.trim()
+          }
+        ];
+
+        req.session.aiCoach.history =
+          updatedHistory.slice(-MAX_CHAT_HISTORY);
+
+        await saveSession(req);
+
+        return result.trim();
       }
-    ];
-
-    req.session.aiCoach.history =
-      updatedHistory.slice(-MAX_CHAT_HISTORY);
+    );
 
     return res.json({
       success: true,
       answer
     });
   } catch (error) {
+    if (error.code === "PGN_REQUIRED") {
+      return res.status(403).json({
+        success: false,
+        message: "ابتدا باید PGN بازی خود را وارد کنید."
+      });
+    }
+
     console.error("AI coach chat error:", error);
 
     return res.status(503).json({
       success: false,
-      message:
-        error.message || "ارتباط با مربی هوشمند ناموفق بود."
+      message: "ارتباط با مربی هوشمند ناموفق بود. لطفاً دوباره تلاش کنید."
     });
   }
 });
