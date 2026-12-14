@@ -195,7 +195,6 @@
       return;
     }
 
-    const originalText = submit?.textContent;
     const submittedMode = state.mode;
 
     state.submitting = true;
@@ -293,6 +292,11 @@
           detail: { user: null }
         })
       );
+
+      // خروج از صفحه بازی و بازگشت به صفحه اصلی
+      if ($("ag-game-screen")) {
+        window.location.assign("/");
+      }
 
     } catch (error) {
       notify(error.message || "خروج از حساب ناموفق بود", "error");
