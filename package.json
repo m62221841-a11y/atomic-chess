@@ -3,13 +3,13 @@
   "name": "atomic-chess",
   "version": "3.1.0",
   "private": true,
-  "description": "Atomic Chess - online standard chess platform with AI Player and AI Coach",
+  "description": "Atomic Chess - Online multiplayer standard chess platform",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "check": "node --check server.js"
+    "check": "node -e \"const fs=require('fs');const cp=require('child_process');const path=require('path');function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.name==='node_modules'||e.name==='.git')continue;const p=path.join(dir,e.name);if(e.isDirectory())walk(p);else if(e.isFile()&&p.endsWith('.js'))cp.execFileSync(process.execPath,['--check',p],{stdio:'inherit'});}}walk('.');console.log('JavaScript syntax OK');\""
   },
   "engines": {
     "node": ">=20"
