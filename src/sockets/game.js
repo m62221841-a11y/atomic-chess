@@ -12,26 +12,14 @@ const {
   getLegalMoves
 } = require("../services/chess");
 
+const {
+  parseTimeControl,
+  getClockSnapshot,
+  getExpiredColor
+} = require("../services/clock");
+
 const drawOffers = new Map();
 const ELO_K_FACTOR = 32;
-
-// Parse a clock control such as 5+3 into milliseconds.
-function parseTimeControl(value) {
-  const match = /^(\d+)\+(\d+)$/.exec(String(value || ""));
-  if (!match) return { baseMs: 600000, incrementMs: 0 };
-  return { baseMs: Number(match[1]) * 60000, incrementMs: Number(match[2]) * 1000 };
-}
-
-function getClockSnapshot(game) {
-  if (game.white_time_ms == null || game.black_time_ms == null) return null;
-  const clock = { whiteMs: Math.max(0, Number(game.white_time_ms)), blackMs: Math.max(0, Number(game.black_time_ms)), incrementMs: parseTimeControl(game.time_control).incrementMs, turn: game.turn === "w" ? "white" : "black", running: game.status === "playing" };
-  if (clock.running && game.last_move_at) {
-    const elapsed = Math.max(0, Date.now() - new Date(game.last_move_at).getTime());
-    const key = clock.turn === "white" ? "whiteMs" : "blackMs";
-    clock[key] = Math.max(0, clock[key] - elapsed);
-  }
-  return clock;
-}
 
 // -----------------------------
 // Helpers
@@ -418,6 +406,91 @@ async function finishGame(roomId, result) {
     throw error;
   } finally {
     client.release();
+  }
+}
+
+// Periodically finalize games whose active player's clock has expired.
+// Candidate selection is only an optimization; the clock is rechecked under
+// row locks in a transaction before any result or rating is written.
+async function checkExpiredGames(io) {
+  const candidates = await pool.query(
+    `SELECT g.id, g.room_id, r.room_code
+     FROM games g
+     JOIN rooms r ON r.id = g.room_id
+     WHERE g.status = 'playing'
+       AND r.status = 'playing'
+       AND g.last_move_at IS NOT NULL
+       AND g.white_time_ms IS NOT NULL
+       AND g.black_time_ms IS NOT NULL
+       AND (
+         (g.turn = 'w' AND
+          g.white_time_ms <= EXTRACT(EPOCH FROM (NOW() - g.last_move_at)) * 1000)
+         OR
+         (g.turn = 'b' AND
+          g.black_time_ms <= EXTRACT(EPOCH FROM (NOW() - g.last_move_at)) * 1000)
+       )
+     ORDER BY g.last_move_at
+     LIMIT 50`
+  );
+
+  for (const candidate of candidates.rows) {
+    const client = await pool.connect();
+    let finished = null;
+
+    try {
+      await client.query("BEGIN");
+
+      const roomResult = await client.query(
+        `SELECT * FROM rooms WHERE id = $1 FOR UPDATE`,
+        [candidate.room_id]
+      );
+      const room = roomResult.rows[0];
+
+      if (!room || room.status !== "playing") {
+        await client.query("ROLLBACK");
+        continue;
+      }
+
+      const gameResult = await client.query(
+        `SELECT * FROM games
+         WHERE id = $1 AND room_id = $2 AND status = 'playing'
+         FOR UPDATE`,
+        [candidate.id, candidate.room_id]
+      );
+      const game = gameResult.rows[0];
+
+      if (!game) {
+        await client.query("ROLLBACK");
+        continue;
+      }
+
+      const expiredColor = getExpiredColor(getClockSnapshot(game));
+      if (!expiredColor) {
+        await client.query("ROLLBACK");
+        continue;
+      }
+
+      const result = expiredColor === "white" ? "black_win" : "white_win";
+      const ratings = await completeGame(client, game, room.id, result);
+
+      await client.query("COMMIT");
+      finished = {
+        result,
+        reason: "timeout",
+        expiredColor,
+        ratings
+      };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      console.error("Automatic chess clock check failed:", error.message);
+    } finally {
+      client.release();
+    }
+
+    if (finished) {
+      drawOffers.delete(candidate.room_code);
+      io.to(getGameRoom(candidate.room_code)).emit("game:finished", finished);
+    }
   }
 }
 
@@ -961,5 +1034,6 @@ function registerGameSocket(io) {
 }
 
 module.exports = {
-  registerGameSocket
+  registerGameSocket,
+  checkExpiredGames
 };
