@@ -146,7 +146,7 @@ router.get("/mine", async (req, res, next) => {
 router.post("/:code/join", async (req, res, next) => {
   const code = String(req.params.code || "").trim().toUpperCase();
 
-  if (!/^[A-F0-9]{8}$/.test(code)) {
+  if (!/^[A-F0-9]{6,8}$/.test(code)) {
     return res.status(400).json({
       error: "کد اتاق معتبر نیست."
     });
@@ -254,7 +254,7 @@ router.get("/:code", async (req, res, next) => {
   try {
     const code = String(req.params.code || "").trim().toUpperCase();
 
-    if (!/^[A-F0-9]{8}$/.test(code)) {
+    if (!/^[A-F0-9]{6,8}$/.test(code)) {
       return res.status(400).json({
         error: "کد اتاق معتبر نیست."
       });
@@ -311,7 +311,7 @@ router.get("/:code", async (req, res, next) => {
 router.post("/:code/leave", async (req, res, next) => {
   const code = String(req.params.code || "").trim().toUpperCase();
 
-  if (!/^[A-F0-9]{8}$/.test(code)) {
+  if (!/^[A-F0-9]{6,8}$/.test(code)) {
     return res.status(400).json({
       error: "کد اتاق معتبر نیست."
     });
