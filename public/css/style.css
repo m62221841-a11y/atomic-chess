@@ -808,7 +808,11 @@ select:focus-visible {
 /* Responsive */
 
 @media (min-width: 901px) {
-  .app-shell { margin-right: max(auto, calc((100vw - 1250px) / 2 + 88px)); }
+  .app-shell {
+    width: min(1100px, calc(100% - 220px));
+    margin-right: max(180px, calc((100vw - 1250px) / 2 + 170px));
+    margin-left: auto;
+  }
   .app-sidebar { width: 150px; }
   .sidebar-link { justify-content: flex-start; padding: 0 10px; }
   .sidebar-link span { display: inline; }
