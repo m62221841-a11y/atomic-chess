@@ -1653,7 +1653,7 @@
   }
 
   async function startGame() {
-    if (!/^[A-F0-9]{8}$/.test(roomCode)) {
+    if (!/^[A-F0-9]{6,8}$/.test(roomCode)) {
       showError("کد اتاق معتبر نیست.");
       return;
     }
