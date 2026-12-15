@@ -259,6 +259,7 @@ registerVoiceSocket(io);
 async function startServer() {
   try {
     await pool.query("SELECT 1");
+    await pool.query("ALTER TABLE games ADD COLUMN IF NOT EXISTS last_move_at TIMESTAMPTZ");
 
     server.listen(PORT, "0.0.0.0", () => {
       console.log(
