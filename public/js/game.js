@@ -118,8 +118,10 @@
 
   function createScreen() {
     const home = $("home");
+    const sidebar = $("app-sidebar");
 
     if (home) home.classList.add("hidden");
+    if (sidebar) sidebar.classList.add("hidden");
 
     const existing = $("ag-game-screen");
     if (existing) existing.remove();
@@ -139,6 +141,7 @@
         </div>
         <div class="ag-header-actions">
           <button id="ag-copy-invite" class="button button-primary" type="button">کپی لینک دعوت</button>
+          <button id="ag-open-chat" class="button button-outline" type="button">چت</button>
           <a href="/" class="button button-outline">بازگشت به خانه</a>
         </div>
       </div>
@@ -534,6 +537,10 @@
 
     $("ag-chat-form")?.addEventListener("submit", sendChat);
     $("ag-copy-invite")?.addEventListener("click", copyInviteLink);
+    $("ag-open-chat")?.addEventListener("click", () => {
+      $("ag-chat-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      $("ag-chat-input")?.focus({ preventScroll: true });
+    });
   }
 
   async function copyInviteLink() {
