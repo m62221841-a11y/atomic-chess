@@ -19,7 +19,7 @@ const roomRoutes = require("./src/routes/rooms");
 const userRoutes = require("./src/routes/users");
 const aiRoutes = require("./src/routes/ai");
 
-const { registerGameSocket } = require("./src/sockets/game");
+const { registerGameSocket, checkExpiredGames } = require("./src/sockets/game");
 const { registerChatSocket } = require("./src/sockets/chat");
 const { registerVoiceSocket } = require("./src/sockets/voice");
 
@@ -268,6 +268,23 @@ async function startServer() {
 
       console.log(`Environment: ${NODE_ENV}`);
     });
+
+    // The database remains authoritative; this sweep finalizes timeouts
+    // even if both players have disconnected.
+    clockSweepTimer = setInterval(async () => {
+      if (clockSweepRunning || isShuttingDown) return;
+      clockSweepRunning = true;
+
+      try {
+        await checkExpiredGames(io);
+      } catch (error) {
+        console.error("Chess clock sweep failed:", error.message);
+      } finally {
+        clockSweepRunning = false;
+      }
+    }, 1000);
+
+    clockSweepTimer.unref();
   } catch (error) {
     console.error("Could not start Atomic Chess:", error);
     process.exit(1);
@@ -276,6 +293,8 @@ async function startServer() {
 
 // Graceful shutdown
 let isShuttingDown = false;
+let clockSweepTimer = null;
+let clockSweepRunning = false;
 
 async function shutdown(signal) {
   if (isShuttingDown) {
@@ -283,6 +302,11 @@ async function shutdown(signal) {
   }
 
   isShuttingDown = true;
+
+  if (clockSweepTimer) {
+    clearInterval(clockSweepTimer);
+    clockSweepTimer = null;
+  }
 
   console.log(
     `${signal} received. Shutting down Atomic Chess...`
