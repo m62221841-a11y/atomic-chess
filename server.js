@@ -4,6 +4,8 @@
 require("dotenv").config();
 
 const express = require("express");
+const fs = require("fs");
+const crypto = require("crypto");
 const http = require("http");
 const path = require("path");
 const helmet = require("helmet");
@@ -18,6 +20,8 @@ const authRoutes = require("./src/routes/auth");
 const roomRoutes = require("./src/routes/rooms");
 const userRoutes = require("./src/routes/users");
 const aiRoutes = require("./src/routes/ai");
+const tournamentRoutes = require("./src/routes/tournaments");
+const { requireAuth } = require("./src/middleware/auth");
 
 const { registerGameSocket, checkExpiredGames } = require("./src/sockets/game");
 const { registerChatSocket } = require("./src/sockets/chat");
@@ -226,11 +230,42 @@ app.get("/health", async (req, res) => {
   }
 });
 
+// Short-lived TURN credentials are generated on demand; the shared secret stays server-side.
+app.get("/api/config/realtime", requireAuth, (req, res) => {
+  const iceServers = [
+    { urls: ["stun:stun.l.google.com:19302"] }
+  ];
+
+  const turnUrls = String(process.env.TURN_URL || "")
+    .split(",")
+    .map((url) => url.trim())
+    .filter((url) => /^turns?:/i.test(url));
+
+  if (turnUrls.length > 0 && process.env.TURN_SHARED_SECRET) {
+    const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+    const username = `${expiresAt}:${req.user.id}`;
+    const credential = crypto
+      .createHmac("sha1", process.env.TURN_SHARED_SECRET)
+      .update(username)
+      .digest("base64");
+
+    iceServers.push({
+      urls: turnUrls,
+      username,
+      credential
+    });
+  }
+
+  res.set("Cache-Control", "no-store");
+  return res.json({ iceServers });
+});
+
 // API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/ai", aiLimiter, aiRoutes);
+app.use("/api/tournaments", tournamentRoutes);
 
 // Static frontend files
 app.use(express.static(path.join(__dirname, "public")));
@@ -347,6 +382,23 @@ registerVoiceSocket(io);
 async function startServer() {
   try {
     await pool.query("SELECT 1");
+
+    const migrationsDirectory = path.join(__dirname, "database", "migrations");
+    if (fs.existsSync(migrationsDirectory)) {
+      const migrationFiles = fs.readdirSync(migrationsDirectory)
+        .filter((file) => file.endsWith(".sql"))
+        .sort();
+
+      for (const file of migrationFiles) {
+        const migrationSql = fs.readFileSync(
+          path.join(migrationsDirectory, file),
+          "utf8"
+        );
+        await pool.query(migrationSql);
+        console.log(`Applied database migration: ${file}`);
+      }
+    }
+
     await pool.query("ALTER TABLE games ADD COLUMN IF NOT EXISTS last_move_at TIMESTAMPTZ");
 
     server.listen(PORT, "0.0.0.0", () => {

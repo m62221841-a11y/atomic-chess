@@ -37,6 +37,7 @@
   const peers = new Map();
   const audioElements = new Map();
   const pendingCandidates = new Map();
+  let rtcIceServers = [{ urls: "stun:stun.l.google.com:19302" }];
 
   // =========================================
   // Notifications
@@ -1025,6 +1026,29 @@
     if (element) element.textContent = message;
   }
 
+
+  async function loadIceServers() {
+    try {
+      const response = await fetch("/api/config/realtime", {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" }
+      });
+
+      if (!response.ok) return;
+
+      const data = await response.json();
+      if (
+        Array.isArray(data.iceServers) &&
+        data.iceServers.length > 0
+      ) {
+        rtcIceServers = data.iceServers;
+      }
+    } catch (error) {
+      // STUN remains available when the optional TURN service is not configured.
+      console.warn("Could not load optional TURN configuration:", error.message);
+    }
+  }
+
   async function getMicrophone() {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error(
@@ -1048,11 +1072,7 @@
     }
 
     const peer = new RTCPeerConnection({
-      iceServers: [
-        {
-          urls: "stun:stun.l.google.com:19302"
-        }
-      ]
+      iceServers: rtcIceServers
     });
 
     if (localStream) {
@@ -1190,8 +1210,10 @@
 
     try {
       setVoiceStatus(
-        "در حال درخواست دسترسی میکروفون..."
+        "در حال آماده‌سازی اتصال صوتی و درخواست دسترسی میکروفون..."
       );
+
+      await loadIceServers();
 
       if (!localStream) {
         localStream = await getMicrophone();

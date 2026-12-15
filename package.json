@@ -25,7 +25,8 @@
     "helmet": "^8.1.0",
     "pg": "^8.13.1",
     "socket.io": "^4.8.1",
-    "stockfish": "^19.0.2"
+    "stockfish": "^19.0.2",
+    "nodemailer": "^6.10.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.10"

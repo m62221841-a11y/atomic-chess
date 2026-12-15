@@ -295,6 +295,62 @@ async function updatePlayerRatings(client, game, result) {
   };
 }
 
+
+async function completeTournamentMatch(client, roomId, result) {
+  const matchResult = await client.query(
+    `SELECT
+       tournament_id,
+       white_player_id,
+       black_player_id
+     FROM tournament_matches
+     WHERE room_id = $1
+     FOR UPDATE`,
+    [roomId]
+  );
+
+  const match = matchResult.rows[0];
+  if (!match) return;
+
+  const winnerId =
+    result === "white_win"
+      ? match.white_player_id
+      : result === "black_win"
+        ? match.black_player_id
+        : null;
+
+  const updated = await client.query(
+    `UPDATE tournament_matches
+     SET status = 'finished',
+         result = $1,
+         winner_id = $2,
+         finished_at = NOW()
+     WHERE room_id = $3
+       AND status = 'pending'`,
+    [result, winnerId, roomId]
+  );
+
+  if (updated.rowCount === 0) return;
+
+  const remaining = await client.query(
+    `SELECT COUNT(*)::INTEGER AS count
+     FROM tournament_matches
+     WHERE tournament_id = $1
+       AND status <> 'finished'`,
+    [match.tournament_id]
+  );
+
+  if (remaining.rows[0].count === 0) {
+    await client.query(
+      `UPDATE tournaments
+       SET status = 'completed',
+           completed_at = NOW()
+       WHERE id = $1
+         AND status = 'in_progress'`,
+      [match.tournament_id]
+    );
+  }
+}
+
 // -----------------------------
 // Finish game inside transaction
 // -----------------------------
@@ -339,6 +395,8 @@ async function completeGame(
      WHERE id = $1`,
     [roomId]
   );
+
+  await completeTournamentMatch(client, roomId, result);
 
   return updatePlayerRatings(client, game, result);
 }

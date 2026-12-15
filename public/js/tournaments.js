@@ -1,0 +1,384 @@
+"use strict";
+
+(() => {
+  const API = "/api/tournaments";
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    currentUser: null,
+    tournaments: [],
+    activeTournamentId: null,
+    loading: false
+  };
+
+  function notify(message, type = "info") {
+    if (typeof window.showToast === "function") {
+      window.showToast(message, type);
+    } else {
+      console.log(`[${type}] ${message}`);
+    }
+  }
+
+  async function request(path = "", options = {}) {
+    const response = await fetch(`${API}${path}`, {
+      method: options.method || "GET",
+      credentials: "same-origin",
+      headers: options.body
+        ? { "Content-Type": "application/json" }
+        : undefined,
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(data.error || data.message || "درخواست لیگ ناموفق بود.");
+    }
+
+    return data;
+  }
+
+  function requireLogin() {
+    if (window.AtomicAuth?.isLoggedIn) return true;
+    notify("برای این کار ابتدا وارد حساب شوید.", "error");
+    window.AtomicAuth?.openAuthModal("login");
+    return false;
+  }
+
+  function statusLabel(status) {
+    return {
+      registration: "در حال ثبت‌نام",
+      in_progress: "در حال برگزاری",
+      completed: "پایان‌یافته",
+      cancelled: "لغوشده"
+    }[status] || "نامشخص";
+  }
+
+  function makeButton(label, className, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className || "button button-outline";
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function renderTournamentCard(tournament) {
+    const card = document.createElement("article");
+    card.className = "tournament-card";
+
+    const heading = document.createElement("div");
+    heading.className = "tournament-card-heading";
+
+    const title = document.createElement("h3");
+    title.textContent = tournament.name;
+
+    const status = document.createElement("span");
+    status.className = `tournament-status status-${tournament.status}`;
+    status.textContent = statusLabel(tournament.status);
+
+    heading.append(title, status);
+
+    const description = document.createElement("p");
+    description.textContent = tournament.description || "لیگ دوره‌ای شطرنج";
+
+    const meta = document.createElement("p");
+    meta.className = "tournament-meta";
+    meta.textContent =
+      `سازنده: ${tournament.owner_display_name || tournament.owner_username} · ` +
+      `${tournament.participant_count}/${tournament.max_players} بازیکن · ` +
+      `زمان: ${tournament.time_control}`;
+
+    const actions = document.createElement("div");
+    actions.className = "tournament-card-actions";
+
+    actions.appendChild(
+      makeButton("جزئیات و جدول", "button button-outline", () => {
+        loadTournamentDetails(tournament.id);
+      })
+    );
+
+    if (tournament.status === "registration") {
+      actions.appendChild(
+        makeButton("عضویت در لیگ", "button button-primary", async () => {
+          if (!requireLogin()) return;
+          try {
+            const result = await request(`/${tournament.id}/join`, {
+              method: "POST",
+              body: {}
+            });
+            notify(result.message, "success");
+            await loadTournaments();
+            await loadTournamentDetails(tournament.id);
+          } catch (error) {
+            notify(error.message, "error");
+          }
+        })
+      );
+
+      if (
+        state.currentUser &&
+        String(state.currentUser.id) === String(tournament.owner_id)
+      ) {
+        const startButton = makeButton("شروع لیگ", "button button-primary", async () => {
+          if (!requireLogin()) return;
+          const confirmed = window.confirm(
+            "با شروع لیگ، ثبت‌نام بسته می‌شود و برنامه تمام مسابقات ساخته می‌شود. ادامه می‌دهید؟"
+          );
+          if (!confirmed) return;
+
+          startButton.disabled = true;
+          try {
+            const result = await request(`/${tournament.id}/start`, {
+              method: "POST",
+              body: {}
+            });
+            notify(
+              `لیگ آغاز شد؛ ${result.matches} مسابقه در ${result.rounds} دور ساخته شد.`,
+              "success"
+            );
+            await loadTournaments();
+            await loadTournamentDetails(tournament.id);
+          } catch (error) {
+            notify(error.message, "error");
+          } finally {
+            startButton.disabled = false;
+          }
+        });
+        actions.appendChild(startButton);
+      }
+    }
+
+    card.append(heading, description, meta, actions);
+    return card;
+  }
+
+  async function loadTournaments() {
+    const container = $("tournaments-list");
+    if (!container || state.loading) return;
+
+    state.loading = true;
+    container.textContent = "در حال دریافت لیگ‌ها...";
+
+    try {
+      const data = await request();
+      state.tournaments = Array.isArray(data.tournaments)
+        ? data.tournaments
+        : [];
+
+      container.innerHTML = "";
+
+      if (state.tournaments.length === 0) {
+        container.textContent = "هنوز لیگی ساخته نشده است؛ اولین لیگ را بسازید.";
+        return;
+      }
+
+      state.tournaments.forEach((tournament) => {
+        container.appendChild(renderTournamentCard(tournament));
+      });
+    } catch (error) {
+      container.textContent = error.message;
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  function renderStandings(standings) {
+    const container = $("tournament-standings");
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    if (!standings.length) {
+      container.textContent = "هنوز بازیکنی ثبت‌نام نکرده است.";
+      return;
+    }
+
+    const table = document.createElement("table");
+    table.className = "tournament-table";
+
+    const head = document.createElement("thead");
+    const headerRow = document.createElement("tr");
+
+    ["رتبه", "بازیکن", "بازی", "برد", "مساوی", "باخت", "امتیاز"].forEach((label) => {
+      const cell = document.createElement("th");
+      cell.textContent = label;
+      headerRow.appendChild(cell);
+    });
+
+    head.appendChild(headerRow);
+
+    const body = document.createElement("tbody");
+
+    standings.forEach((player, index) => {
+      const row = document.createElement("tr");
+      const values = [
+        String(index + 1),
+        player.display_name || player.username,
+        String(player.played),
+        String(player.wins),
+        String(player.draws),
+        String(player.losses),
+        String(player.points)
+      ];
+
+      values.forEach((value) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
+
+      body.appendChild(row);
+    });
+
+    table.append(head, body);
+    container.appendChild(table);
+  }
+
+  function renderMatches(matches) {
+    const container = $("tournament-matches");
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    if (!matches.length) {
+      container.textContent = "برنامه مسابقات پس از شروع لیگ ساخته می‌شود.";
+      return;
+    }
+
+    const currentUserId = state.currentUser?.id;
+
+    matches.forEach((match) => {
+      const item = document.createElement("article");
+      item.className = "tournament-match";
+
+      const round = document.createElement("strong");
+      round.textContent = `دور ${match.round_number}`;
+
+      const players = document.createElement("span");
+      players.textContent =
+        `${match.white_display_name || match.white_username}  مقابل  ` +
+        `${match.black_display_name || match.black_username}`;
+
+      const result = document.createElement("span");
+      result.className = "tournament-match-result";
+      result.textContent = match.status === "finished"
+        ? (match.result === "draw"
+            ? "مساوی"
+            : match.result === "white_win"
+              ? "برد سفید"
+              : match.result === "black_win"
+                ? "برد سیاه"
+                : "پایان‌یافته")
+        : "در انتظار بازی";
+
+      item.append(round, players, result);
+
+      const isPlayer =
+        String(currentUserId) === String(match.white_player_id) ||
+        String(currentUserId) === String(match.black_player_id);
+
+      if (match.status !== "finished" && isPlayer && match.room_code) {
+        item.appendChild(
+          makeButton("ورود به مسابقه", "button button-primary", () => {
+            window.location.assign(
+              `/?room=${encodeURIComponent(match.room_code)}&joined=1`
+            );
+          })
+        );
+      }
+
+      container.appendChild(item);
+    });
+  }
+
+  async function loadTournamentDetails(id) {
+    try {
+      const data = await request(`/${id}`);
+      const tournament = data.tournament;
+      state.activeTournamentId = String(id);
+
+      $("tournament-detail-title").textContent = tournament.name;
+      $("tournament-detail-meta").textContent =
+        `${statusLabel(tournament.status)} · ` +
+        `${tournament.participant_count}/${tournament.max_players} بازیکن · ` +
+        `زمان بازی ${tournament.time_control}`;
+
+      renderStandings(data.standings || []);
+      renderMatches(data.matches || []);
+
+      $("tournament-details").classList.remove("hidden");
+      $("tournament-details").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+    } catch (error) {
+      notify(error.message, "error");
+    }
+  }
+
+  async function createTournament(event) {
+    event.preventDefault();
+    if (!requireLogin()) return;
+
+    const form = $("create-tournament-form");
+    const submit = form?.querySelector("button[type='submit']");
+    if (submit) submit.disabled = true;
+
+    const formData = new FormData(form);
+
+    try {
+      const result = await request("", {
+        method: "POST",
+        body: {
+          name: formData.get("name"),
+          description: formData.get("description"),
+          maxPlayers: Number(formData.get("maxPlayers")),
+          timeControl: formData.get("timeControl")
+        }
+      });
+
+      form.reset();
+      notify(result.message, "success");
+      await loadTournaments();
+      await loadTournamentDetails(result.tournament.id);
+    } catch (error) {
+      notify(error.message, "error");
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  }
+
+  async function initialize() {
+    $("create-tournament-form")?.addEventListener("submit", createTournament);
+    $("refresh-tournaments-button")?.addEventListener("click", loadTournaments);
+    $("close-tournament-details")?.addEventListener("click", () => {
+      $("tournament-details")?.classList.add("hidden");
+    });
+
+    window.addEventListener("atomic:auth-changed", async (event) => {
+      state.currentUser = event.detail?.user || null;
+      await loadTournaments();
+      if (state.activeTournamentId) {
+        await loadTournamentDetails(state.activeTournamentId);
+      }
+    });
+
+    if (window.AtomicAuth?.loadCurrentUser) {
+      state.currentUser = await window.AtomicAuth.loadCurrentUser();
+    }
+
+    await loadTournaments();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initialize);
+  } else {
+    initialize();
+  }
+
+  window.AtomicTournaments = {
+    refresh: loadTournaments,
+    open: loadTournamentDetails
+  };
+})();

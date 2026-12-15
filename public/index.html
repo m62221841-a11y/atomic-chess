@@ -30,6 +30,8 @@
   <script src="/js/game.js" defer></script>
   <script src="/js/chess-loader.js" defer></script>
   <script src="/js/app.js" defer></script>
+  <script src="/js/tournaments.js" defer></script>
+  <script src="/js/account-recovery.js" defer></script>
 </head>
 
 <body>
@@ -45,6 +47,7 @@
       <nav class="main-nav">
         <a href="#home" class="nav-link active">خانه</a>
         <a href="#rooms" class="nav-link">اتاق‌ها</a>
+        <a href="#tournaments" class="nav-link">لیگ‌ها</a>
         <a href="#ai-section" class="nav-link">هوش مصنوعی</a>
         <a href="#leaderboard" class="nav-link">جدول رتبه‌بندی</a>
       </nav>
@@ -297,6 +300,80 @@
         </div>
       </section>
 
+
+      <!-- Round-robin tournaments -->
+      <section class="content-section" id="tournaments">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">رقابت گروهی</span>
+            <h2>لیگ‌ها و مسابقات</h2>
+          </div>
+          <button class="text-button" id="refresh-tournaments-button" type="button">
+            بروزرسانی ↻
+          </button>
+        </div>
+
+        <div class="tournament-create-card" id="tournament-create-card">
+          <h3>ساخت لیگ جدید</h3>
+          <p>در قالب دوره‌ای، هر بازیکن با تمام اعضای لیگ یک‌بار بازی می‌کند.</p>
+          <form id="create-tournament-form" class="tournament-create-form">
+            <div>
+              <label for="tournament-name">نام لیگ</label>
+              <input id="tournament-name" name="name" type="text"
+                minlength="3" maxlength="60" required placeholder="مثلاً لیگ دوستان">
+            </div>
+            <div>
+              <label for="tournament-description">توضیحات (اختیاری)</label>
+              <input id="tournament-description" name="description" type="text"
+                maxlength="300" placeholder="قوانین یا توضیح کوتاه">
+            </div>
+            <div>
+              <label for="tournament-capacity">ظرفیت بازیکن</label>
+              <select id="tournament-capacity" name="maxPlayers">
+                <option value="4">۴ بازیکن</option>
+                <option value="6">۶ بازیکن</option>
+                <option value="8" selected>۸ بازیکن</option>
+                <option value="10">۱۰ بازیکن</option>
+                <option value="12">۱۲ بازیکن</option>
+              </select>
+            </div>
+            <div>
+              <label for="tournament-time-control">زمان هر بازی</label>
+              <select id="tournament-time-control" name="timeControl">
+                <option value="3+2">۳ دقیقه + ۲ ثانیه</option>
+                <option value="5+0">۵ دقیقه</option>
+                <option value="10+0" selected>۱۰ دقیقه</option>
+                <option value="10+5">۱۰ دقیقه + ۵ ثانیه</option>
+                <option value="15+10">۱۵ دقیقه + ۱۰ ثانیه</option>
+              </select>
+            </div>
+            <button class="button button-primary" type="submit">ساخت لیگ</button>
+          </form>
+          <p class="tournament-auth-note hidden" id="tournament-auth-note">
+            برای ساخت یا عضویت در لیگ، ابتدا وارد حساب شوید.
+          </p>
+        </div>
+
+        <div class="tournament-grid" id="tournaments-list">
+          <div class="empty-state"><p>در حال دریافت لیگ‌ها...</p></div>
+        </div>
+
+        <section class="tournament-details hidden" id="tournament-details" aria-live="polite">
+          <div class="section-heading">
+            <div>
+              <span class="section-kicker">جزئیات رقابت</span>
+              <h3 id="tournament-detail-title">لیگ</h3>
+              <p id="tournament-detail-meta"></p>
+            </div>
+            <button class="text-button" id="close-tournament-details" type="button">بستن</button>
+          </div>
+          <h4>جدول امتیازات</h4>
+          <div class="tournament-standings" id="tournament-standings"></div>
+          <h4>برنامه مسابقات</h4>
+          <div class="tournament-matches" id="tournament-matches"></div>
+        </section>
+      </section>
+
       <!-- Leaderboard -->
       <section class="content-section" id="leaderboard">
         <div class="section-heading">
@@ -443,6 +520,20 @@
           </button>
         </form>
 
+
+        <button class="text-button auth-forgot-button" id="forgot-password-button"
+          type="button">فراموشی رمز عبور؟</button>
+        <div class="auth-forgot-panel hidden" id="forgot-password-panel">
+          <form id="forgot-password-form">
+            <label for="forgot-password-email">ایمیل حساب</label>
+            <input id="forgot-password-email" type="email" required maxlength="255"
+              autocomplete="email" placeholder="example@email.com">
+            <button class="button button-outline button-block" type="submit">
+              ارسال پیوند بازیابی
+            </button>
+          </form>
+        </div>
+
         <p class="auth-switch">
           <span id="auth-switch-text">حساب نداری؟</span>
           <button id="auth-switch-button" type="button">
@@ -483,6 +574,13 @@
           </div>
         </div>
 
+        <p class="email-verification-note hidden" id="email-verification-note"></p>
+        <button
+          class="button button-outline button-block hidden"
+          id="resend-verification-button"
+          type="button"
+        >ارسال دوباره لینک تأیید ایمیل</button>
+
         <button
           class="button button-outline button-block"
           id="logout-button"
@@ -490,6 +588,29 @@
         >
           خروج از حساب
         </button>
+      </section>
+    </div>
+
+
+    <!-- Password reset modal -->
+    <div class="modal hidden" id="reset-password-modal">
+      <div class="modal-backdrop" data-close-modal></div>
+      <section class="modal-card" role="dialog" aria-modal="true">
+        <span class="modal-icon">🔐</span>
+        <h2>انتخاب رمز عبور جدید</h2>
+        <p>رمز تازه‌ای با حداقل ۱۰ کاراکتر وارد کن.</p>
+        <form id="reset-password-form">
+          <input id="reset-password-token" type="hidden">
+          <label for="reset-password-value">رمز عبور جدید</label>
+          <input id="reset-password-value" type="password" minlength="10"
+            maxlength="128" required autocomplete="new-password">
+          <label for="reset-password-confirm">تکرار رمز عبور جدید</label>
+          <input id="reset-password-confirm" type="password" minlength="10"
+            maxlength="128" required autocomplete="new-password">
+          <button class="button button-primary button-block" type="submit">
+            ذخیره رمز جدید
+          </button>
+        </form>
       </section>
     </div>
 
