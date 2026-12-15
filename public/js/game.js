@@ -679,9 +679,8 @@
     let promotion = move.promotion;
 
     const isPawnPromotion =
-      move.flags?.includes("p") ||
-      (from[1] === "7" && to[1] === "8") ||
-      (from[1] === "2" && to[1] === "1");
+      move.piece === "p" &&
+      (to[1] === "8" || to[1] === "1");
 
     if (isPawnPromotion) {
       promotion = window.prompt(
