@@ -31,7 +31,7 @@ async function insertTournamentRoom(client, tournament, whiteId, blackId) {
          room_code, owner_id, white_player_id, black_player_id,
          status, visibility, time_control
        )
-       VALUES ($1, $2, $3, $4, 'waiting', 'private', $5)
+       VALUES ($1, $2, $3, $4, 'playing', 'private', $5)
        ON CONFLICT (room_code) DO NOTHING
        RETURNING id, room_code`,
       [
