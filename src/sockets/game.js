@@ -15,6 +15,24 @@ const {
 const drawOffers = new Map();
 const ELO_K_FACTOR = 32;
 
+// Parse a clock control such as 5+3 into milliseconds.
+function parseTimeControl(value) {
+  const match = /^(\d+)\+(\d+)$/.exec(String(value || ""));
+  if (!match) return { baseMs: 600000, incrementMs: 0 };
+  return { baseMs: Number(match[1]) * 60000, incrementMs: Number(match[2]) * 1000 };
+}
+
+function getClockSnapshot(game) {
+  if (game.white_time_ms == null || game.black_time_ms == null) return null;
+  const clock = { whiteMs: Math.max(0, Number(game.white_time_ms)), blackMs: Math.max(0, Number(game.black_time_ms)), incrementMs: parseTimeControl(game.time_control).incrementMs, turn: game.turn === "w" ? "white" : "black", running: game.status === "playing" };
+  if (clock.running && game.last_move_at) {
+    const elapsed = Math.max(0, Date.now() - new Date(game.last_move_at).getTime());
+    const key = clock.turn === "white" ? "whiteMs" : "blackMs";
+    clock[key] = Math.max(0, clock[key] - elapsed);
+  }
+  return clock;
+}
+
 // -----------------------------
 // Helpers
 // -----------------------------
@@ -98,16 +116,10 @@ async function getOrCreateGame(client, room) {
 
   const created = await client.query(
     `INSERT INTO games (
-       room_id,
-       white_player_id,
-       black_player_id,
-       fen,
-       pgn,
-       turn,
-       status,
-       started_at
+       room_id, white_player_id, black_player_id, fen, pgn, turn, status,
+       time_control, white_time_ms, black_time_ms, last_move_at, started_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, 'playing', NOW())
+     VALUES ($1, $2, $3, $4, $5, $6, 'playing', $7, $8, $8, NOW(), NOW())
      RETURNING *`,
     [
       room.id,
@@ -115,7 +127,9 @@ async function getOrCreateGame(client, room) {
       room.black_player_id,
       chess.fen(),
       chess.pgn(),
-      chess.turn()
+      chess.turn(),
+      room.time_control || "10+0",
+      parseTimeControl(room.time_control).baseMs
     ]
   );
 
@@ -460,6 +474,8 @@ function registerGameSocket(io) {
         }
 
         const chess = loadGame(gameRow.fen);
+        const initialState = getGameState(chess);
+        initialState.clock = getClockSnapshot(gameRow);
 
         await socket.join(getGameRoom(roomCode));
 
@@ -467,7 +483,7 @@ function registerGameSocket(io) {
           success: true,
           roomCode,
           color: room.playerColor,
-          game: getGameState(chess),
+          game: initialState,
           pgn: gameRow.pgn
         });
 
