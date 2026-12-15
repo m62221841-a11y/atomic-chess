@@ -99,27 +99,16 @@
     );
 
     if (tournament.status === "registration") {
-      actions.appendChild(
-        makeButton("عضویت در لیگ", "button button-primary", async () => {
-          if (!requireLogin()) return;
-          try {
-            const result = await request(`/${tournament.id}/join`, {
-              method: "POST",
-              body: {}
-            });
-            notify(result.message, "success");
-            await loadTournaments();
-            await loadTournamentDetails(tournament.id);
-          } catch (error) {
-            notify(error.message, "error");
-          }
-        })
-      );
-
-      if (
+      const isOwner =
         state.currentUser &&
-        String(state.currentUser.id) === String(tournament.owner_id)
-      ) {
+        String(state.currentUser.id) === String(tournament.owner_id);
+
+      if (isOwner) {
+        const ownerNote = document.createElement("span");
+        ownerNote.className = "tournament-owner-note";
+        ownerNote.textContent = "شما سازنده و عضو این لیگ هستید";
+        actions.appendChild(ownerNote);
+
         const startButton = makeButton("شروع لیگ", "button button-primary", async () => {
           if (!requireLogin()) return;
           const confirmed = window.confirm(
@@ -146,6 +135,23 @@
           }
         });
         actions.appendChild(startButton);
+      } else {
+        actions.appendChild(
+          makeButton("عضویت در لیگ", "button button-primary", async () => {
+            if (!requireLogin()) return;
+            try {
+              const result = await request(`/${tournament.id}/join`, {
+                method: "POST",
+                body: {}
+              });
+              notify(result.message, "success");
+              await loadTournaments();
+              await loadTournamentDetails(tournament.id);
+            } catch (error) {
+              notify(error.message, "error");
+            }
+          })
+        );
       }
     }
 
