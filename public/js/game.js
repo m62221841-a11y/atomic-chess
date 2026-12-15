@@ -137,7 +137,7 @@
           <p>اتاق بازی:
             <strong id="ag-room-code"></strong>
           </p>
-          <p class="ag-invite-url" id="ag-invite-url"></p>
+          <a class="ag-invite-url" id="ag-invite-url" target="_blank" rel="noopener"></a>
         </div>
         <div class="ag-header-actions">
           <button id="ag-copy-invite" class="button button-primary" type="button">کپی لینک دعوت</button>
@@ -228,10 +228,12 @@
     $("ag-room-code").textContent = roomCode;
     const inviteDisplay = $("ag-invite-url");
     if (inviteDisplay) {
-      inviteDisplay.textContent = new URL(
+      const inviteLink = new URL(
         `/?room=${encodeURIComponent(roomCode)}`,
         window.location.origin
       ).toString();
+      inviteDisplay.href = inviteLink;
+      inviteDisplay.textContent = inviteLink;
     }
 
     addGameStyles();
@@ -544,7 +546,7 @@
   }
 
   async function copyInviteLink() {
-    const inviteLink = new URL(
+    const inviteLink = $("ag-invite-url")?.href || new URL(
       `/?room=${encodeURIComponent(roomCode)}`,
       window.location.origin
     ).toString();
@@ -553,9 +555,17 @@
     textArea.value = inviteLink;
     textArea.setAttribute("readonly", "");
     textArea.style.position = "fixed";
-    textArea.style.opacity = "0";
+    textArea.style.left = "0";
+    textArea.style.top = "0";
+    textArea.style.width = "2px";
+    textArea.style.height = "2px";
+    textArea.style.padding = "0";
+    textArea.style.border = "0";
+    textArea.style.opacity = "0.01";
     document.body.appendChild(textArea);
+    textArea.focus();
     textArea.select();
+    textArea.setSelectionRange(0, textArea.value.length);
 
     let copied = false;
     try {
@@ -577,7 +587,10 @@
 
     textArea.remove();
     const display = $("ag-invite-url");
-    if (display) display.textContent = inviteLink;
+    if (display) {
+      display.href = inviteLink;
+      display.textContent = inviteLink;
+    }
 
     showInfo(copied
       ? "لینک دعوت کپی شد."
