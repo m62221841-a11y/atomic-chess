@@ -273,7 +273,7 @@
 
     code = String(code || "").trim().toUpperCase();
 
-    if (!/^[A-F0-9]{8}$/.test(code)) {
+    if (!/^[A-F0-9]{6,8}$/.test(code)) {
       window.showToast("کد اتاق معتبر نیست.", "error");
       return;
     }
@@ -356,7 +356,7 @@
 
     const normalizedCode = code.trim().toUpperCase();
 
-    if (!/^[A-F0-9]{8}$/.test(normalizedCode)) {
+    if (!/^[A-F0-9]{6,8}$/.test(normalizedCode)) {
       window.showToast("لینک دعوت معتبر نیست.", "error");
       return true;
     }
