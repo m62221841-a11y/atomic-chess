@@ -119,12 +119,14 @@ app.use(express.urlencoded({
 }));
 
 // PostgreSQL-backed sessions
-const sessionMiddleware = session({
-  store: new PgSession({
+const sessionStore = new PgSession({
     pool,
     tableName: "user_sessions",
     createTableIfMissing: true
-  }),
+  });
+
+const sessionMiddleware = session({
+  store: sessionStore,
 
   name: "atomic.sid",
 
@@ -257,7 +259,9 @@ io.engine.use(sessionMiddleware);
 
 // Validate socket sessions and active account status before accepting connections.
 io.use(verifySocketHandshake);
-io.on("connection", (socket) => installSocketPacketGuard(socket));
+io.on("connection", (socket) =>
+  installSocketPacketGuard(socket, sessionStore)
+);
 
 // Register socket features
 registerGameSocket(io);
