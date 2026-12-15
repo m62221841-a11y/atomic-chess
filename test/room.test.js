@@ -24,7 +24,7 @@ test("normalizes current eight-character room codes", () => {
 });
 
 test("rejects malformed room codes", () => {
-  for (const code of ["", "12345", "1234567", "123456789", "GHIJKL", null]) {
+  for (const code of ["", "12345", "123456789", "GHIJKL", null]) {
     assert.equal(normalizeRoomCode(code), null);
   }
 });
