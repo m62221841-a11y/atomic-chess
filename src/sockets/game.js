@@ -36,7 +36,7 @@ function getGameRoom(code) {
 function normalizeCode(code) {
   const value = String(code || "").trim().toUpperCase();
 
-  if (!/^[A-F0-9]{8}$/.test(value)) {
+  if (!/^[A-F0-9]{6,8}$/.test(value)) {
     throw new Error("کد اتاق معتبر نیست.");
   }
 
