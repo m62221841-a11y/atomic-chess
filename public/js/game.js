@@ -1478,7 +1478,6 @@
           return;
         }
 
-        showInfo("هنوز منتظر بازیکن دوم هستیم...");
       } catch (error) {
         console.warn("Room status check failed:", error.message);
       }
