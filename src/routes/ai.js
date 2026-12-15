@@ -7,20 +7,10 @@ const {
   getBestMove,
   DIFFICULTY_LEVELS
 } = require("../services/aiPlayer");
-
-function requireLogin(req, res, next) {
-  if (!req.session || !req.session.userId) {
-    return res.status(401).json({
-      success: false,
-      message: "ابتدا وارد حساب کاربری خود شوید."
-    });
-  }
-
-  next();
-}
+const { requireAuth } = require("../middleware/auth");
 
 // دریافت حرکت هوش مصنوعی مبتنی بر Stockfish
-router.post("/player/move", requireLogin, async (req, res) => {
+router.post("/player/move", requireAuth, async (req, res) => {
   try {
     const { fen, difficulty } = req.body || {};
 
