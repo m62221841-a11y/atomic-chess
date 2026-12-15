@@ -22,6 +22,11 @@ const aiRoutes = require("./src/routes/ai");
 const { registerGameSocket } = require("./src/sockets/game");
 const { registerChatSocket } = require("./src/sockets/chat");
 const { registerVoiceSocket } = require("./src/sockets/voice");
+const { requireSameOrigin } = require("./src/middleware/requestOrigin");
+const {
+  verifySocketHandshake,
+  installSocketPacketGuard
+} = require("./src/middleware/socketAuth");
 
 const app = express();
 const server = http.createServer(app);
@@ -153,7 +158,7 @@ const apiLimiter = rateLimit({
   }
 });
 
-app.use("/api", apiLimiter);
+app.use("/api", apiLimiter, requireSameOrigin);
 
 // Separate rate limit for AI endpoints
 const aiLimiter = rateLimit({
@@ -249,6 +254,10 @@ const io = new Server(server, {
 
 // Share sessions with Socket.IO
 io.engine.use(sessionMiddleware);
+
+// Validate socket sessions and active account status before accepting connections.
+io.use(verifySocketHandshake);
+io.on("connection", (socket) => installSocketPacketGuard(socket));
 
 // Register socket features
 registerGameSocket(io);
