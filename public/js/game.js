@@ -22,6 +22,9 @@
   let playerColor = null;
   let currentGame = null;
   let selectedSquare = null;
+  let joiningGame = false;
+  let roomCheckTimer = null;
+  let roomCheckStopped = false;
   let legalMoves = [];
 
   let localStream = null;
@@ -1397,12 +1400,16 @@
     );
 
     if (!response.success) {
-      showError(
-        response.message ||
-        "ورود به بازی انجام نشد."
-      );
+      if ((response.message || "").includes("هنوز هر دو بازیکن")) {
+        showInfo("اتاق ساخته شد؛ منتظر ورود بازیکن دوم هستیم...");
+      } else {
+        showError(
+          response.message ||
+          "ورود به بازی انجام نشد."
+        );
+      }
 
-      return;
+      return false;
     }
 
     playerColor = response.color;
@@ -1427,6 +1434,58 @@
     }
 
     await loadChatHistory();
+    roomCheckStopped = true;
+    if (roomCheckTimer) {
+      clearTimeout(roomCheckTimer);
+      roomCheckTimer = null;
+    }
+    return true;
+  }
+
+  function scheduleRoomCheck() {
+    if (roomCheckStopped || roomCheckTimer) return;
+
+    roomCheckTimer = setTimeout(async () => {
+      roomCheckTimer = null;
+
+      if (!socket?.connected || joiningGame || roomCheckStopped) {
+        if (!roomCheckStopped) scheduleRoomCheck();
+        return;
+      }
+
+      try {
+        const response = await fetch(
+          `/api/rooms/${encodeURIComponent(roomCode)}`,
+          { credentials: "same-origin", cache: "no-store" }
+        );
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(data.error || "بررسی وضعیت اتاق ناموفق بود.");
+        }
+
+        if (data.room?.status === "playing") {
+          joiningGame = true;
+          const joined = await joinGame();
+          joiningGame = false;
+
+          if (!joined) scheduleRoomCheck();
+          return;
+        }
+
+        if (["closed", "finished"].includes(data.room?.status)) {
+          roomCheckStopped = true;
+          showError("این اتاق دیگر فعال نیست.");
+          return;
+        }
+
+        showInfo("هنوز منتظر بازیکن دوم هستیم...");
+      } catch (error) {
+        console.warn("Room status check failed:", error.message);
+      }
+
+      scheduleRoomCheck();
+    }, 2000);
   }
 
   async function startGame() {
@@ -1459,7 +1518,13 @@
     setupSocketEvents();
 
     socket.on("connect", async () => {
-      await joinGame();
+      if (joiningGame) return;
+
+      joiningGame = true;
+      const joined = await joinGame();
+      joiningGame = false;
+
+      if (!joined) scheduleRoomCheck();
     });
 
     socket.on("connect_error", () => {
