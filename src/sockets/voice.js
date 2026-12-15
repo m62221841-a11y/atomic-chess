@@ -16,7 +16,7 @@ function normalizeRoomCode(code) {
 
   const normalized = code.trim().toUpperCase();
 
-  return /^[A-F0-9]{8}$/.test(normalized)
+  return /^[A-F0-9]{6,8}$/.test(normalized)
     ? normalized
     : null;
 }
