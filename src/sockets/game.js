@@ -566,6 +566,8 @@ function registerGameSocket(io) {
     }
 
     // -----------------------------
+    socket.data.userId = String(userId);
+
     // Join game
     // -----------------------------
 
@@ -609,6 +611,46 @@ function registerGameSocket(io) {
 
           if (["closed", "finished"].includes(room.status)) {
             throw new Error("این اتاق دیگر فعال نیست.");
+          }
+
+          // A new game's clock starts only after both assigned players have
+          // an authenticated Socket.IO connection in this room. This avoids
+          // starting tournament match clocks while one player is still away.
+          const activeGameResult = await client.query(
+            `SELECT id
+             FROM games
+             WHERE room_id = $1
+               AND status = 'playing'
+             ORDER BY started_at DESC
+             LIMIT 1
+             FOR UPDATE`,
+            [room.id]
+          );
+
+          if (!activeGameResult.rows[0]) {
+            const gameRoom = getGameRoom(roomCode);
+            await socket.join(gameRoom);
+
+            const connectedSockets = await io.in(gameRoom).fetchSockets();
+            const connectedUserIds = new Set(
+              connectedSockets
+                .map((connectedSocket) => connectedSocket.data?.userId)
+                .filter(Boolean)
+                .map(String)
+            );
+
+            const bothPlayersConnected =
+              connectedUserIds.has(String(room.white_player_id)) &&
+              connectedUserIds.has(String(room.black_player_id));
+
+            if (!bothPlayersConnected) {
+              await client.query("COMMIT");
+              reply(callback, {
+                success: false,
+                message: "هنوز هر دو بازیکن وارد صفحه بازی نشده‌اند."
+              });
+              return;
+            }
           }
 
           gameRow = await getOrCreateGame(client, room);
