@@ -140,6 +140,27 @@ const sessionMiddleware = session({
 
 app.use(sessionMiddleware);
 
+// Same-origin protection for cookie-authenticated state-changing requests.
+// SameSite=Lax is useful defense-in-depth, but checking Origin and Fetch
+// Metadata also blocks cross-site POST/PUT/PATCH/DELETE requests.
+const expectedAppOrigin = new URL(APP_URL).origin;
+app.use((req, res, next) => {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    return next();
+  }
+
+  const origin = req.get("origin");
+  const fetchSite = req.get("sec-fetch-site");
+
+  if (fetchSite === "cross-site" || (origin && origin !== expectedAppOrigin)) {
+    return res.status(403).json({
+      error: "درخواست از مبدأ غیرمجاز پذیرفته نشد."
+    });
+  }
+
+  return next();
+});
+
 // General API rate limit
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
