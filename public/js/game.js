@@ -26,6 +26,9 @@
   let roomCheckTimer = null;
   let roomCheckStopped = false;
   let legalMoves = [];
+  let clockSnapshot = null;
+  let clockReceivedAt = 0;
+  let clockInterval = null;
 
   let localStream = null;
   let voiceJoined = false;
@@ -145,6 +148,10 @@
           </div>
 
           <div id="ag-board" class="ag-board"></div>
+          <div class="ag-clocks" aria-live="off">
+            <div class="ag-clock"><span>سفید</span><strong id="ag-clock-white">--:--</strong></div>
+            <div class="ag-clock"><span>سیاه</span><strong id="ag-clock-black">--:--</strong></div>
+          </div>
 
           <div class="ag-player-info">
             <span id="ag-my-color">مهره شما</span>
@@ -282,6 +289,32 @@
         padding: 10px 2px;
         color: var(--muted);
         font-size: 13px;
+      }
+
+      .ag-clocks {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        max-width: 620px;
+        margin: 12px auto;
+      }
+
+      .ag-clock {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        flex: 1;
+        padding: 10px 14px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--background);
+      }
+
+      .ag-clock strong {
+        direction: ltr;
+        font-variant-numeric: tabular-nums;
+        font-size: 19px;
       }
 
       .ag-board {
@@ -746,6 +779,29 @@
     element.textContent = lines.join(" | ");
   }
 
+  function formatClock(milliseconds) {
+    const totalSeconds = Math.ceil(Math.max(0, milliseconds) / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+  }
+
+  function renderClocks() {
+    if (!clockSnapshot) return;
+    const elapsed = clockSnapshot.running ? Math.max(0, Date.now() - clockReceivedAt) : 0;
+    const white = Math.max(0, clockSnapshot.whiteMs - (clockSnapshot.turn === "white" ? elapsed : 0));
+    const black = Math.max(0, clockSnapshot.blackMs - (clockSnapshot.turn === "black" ? elapsed : 0));
+    const whiteElement = $("ag-clock-white");
+    const blackElement = $("ag-clock-black");
+    if (whiteElement) whiteElement.textContent = formatClock(white);
+    if (blackElement) blackElement.textContent = formatClock(black);
+  }
+
+  function startClockDisplay() {
+    if (clockInterval) clearInterval(clockInterval);
+    clockInterval = setInterval(renderClocks, 250);
+    renderClocks();
+  }
   // =========================================
   // Update game state
   // =========================================
@@ -754,6 +810,11 @@
     if (!state) return;
 
     currentGame = state;
+    if (state.clock) {
+      clockSnapshot = { ...state.clock };
+      clockReceivedAt = Date.now();
+      startClockDisplay();
+    }
     selectedSquare = null;
     legalMoves = [];
 
@@ -854,6 +915,11 @@
 
     status.textContent =
       messages[data?.result] || "بازی به پایان رسید.";
+
+    if (clockSnapshot) {
+      clockSnapshot.running = false;
+      renderClocks();
+    }
 
     if (currentGame) {
       currentGame.result = {
@@ -1553,6 +1619,8 @@
   // =========================================
 
   window.addEventListener("beforeunload", () => {
+    if (clockInterval) clearInterval(clockInterval);
+
     if (socket && voiceJoined) {
       socket.emit("voice:leave", { roomCode });
     }
