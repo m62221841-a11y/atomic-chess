@@ -22,6 +22,11 @@ const aiRoutes = require("./src/routes/ai");
 const { registerGameSocket } = require("./src/sockets/game");
 const { registerChatSocket } = require("./src/sockets/chat");
 const { registerVoiceSocket } = require("./src/sockets/voice");
+const { requireSameOrigin } = require("./src/middleware/requestOrigin");
+const {
+  verifySocketHandshake,
+  installSocketPacketGuard
+} = require("./src/middleware/socketAuth");
 
 const app = express();
 const server = http.createServer(app);
@@ -31,14 +36,31 @@ const NODE_ENV = process.env.NODE_ENV || "development";
 const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 
-if (
-  NODE_ENV === "production" &&
-  (!SESSION_SECRET ||
-    SESSION_SECRET === "replace_this_with_a_long_random_secret")
-) {
-  throw new Error(
-    "SESSION_SECRET must be set to a strong secret in production."
-  );
+if (NODE_ENV === "production") {
+  if (
+    !SESSION_SECRET ||
+    SESSION_SECRET === "replace_this_with_a_long_random_secret" ||
+    SESSION_SECRET.length < 32
+  ) {
+    throw new Error(
+      "SESSION_SECRET must be a unique secret of at least 32 characters in production."
+    );
+  }
+
+  let configuredOrigin;
+
+  try {
+    configuredOrigin = new URL(APP_URL);
+  } catch {
+    throw new Error("APP_URL must be a valid absolute URL in production.");
+  }
+
+  if (
+    configuredOrigin.protocol !== "https:" ||
+    configuredOrigin.hostname === "localhost"
+  ) {
+    throw new Error("APP_URL must be the public HTTPS origin in production.");
+  }
 }
 
 if (NODE_ENV !== "production" && !SESSION_SECRET) {
@@ -114,12 +136,14 @@ app.use(express.urlencoded({
 }));
 
 // PostgreSQL-backed sessions
-const sessionMiddleware = session({
-  store: new PgSession({
+const sessionStore = new PgSession({
     pool,
     tableName: "user_sessions",
     createTableIfMissing: true
-  }),
+  });
+
+const sessionMiddleware = session({
+  store: sessionStore,
 
   name: "atomic.sid",
 
@@ -153,7 +177,7 @@ const apiLimiter = rateLimit({
   }
 });
 
-app.use("/api", apiLimiter);
+app.use("/api", apiLimiter, requireSameOrigin);
 
 // Separate rate limit for AI endpoints
 const aiLimiter = rateLimit({
@@ -249,6 +273,12 @@ const io = new Server(server, {
 
 // Share sessions with Socket.IO
 io.engine.use(sessionMiddleware);
+
+// Validate socket sessions and active account status before accepting connections.
+io.use(verifySocketHandshake);
+io.on("connection", (socket) =>
+  installSocketPacketGuard(socket, sessionStore)
+);
 
 // Register socket features
 registerGameSocket(io);
