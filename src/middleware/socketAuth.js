@@ -17,14 +17,10 @@ async function findActiveUser(userId) {
 
   const user = result.rows[0];
 
-  if (!user || user.is_banned) {
-    return null;
-  }
-
-  return user;
+  return user && !user.is_banned ? user : null;
 }
 
-/** Validate the session and account when the Socket.IO connection starts. */
+/** Validate the session and account before accepting a Socket.IO connection. */
 async function verifySocketHandshake(socket, next) {
   try {
     const userId = getSessionUserId(socket);
@@ -47,33 +43,35 @@ async function verifySocketHandshake(socket, next) {
 }
 
 /**
- * Re-check account status for every incoming socket event. This means a
- * ban or deleted account takes effect on an already-open connection too.
+ * Re-check account status for every incoming socket event. A ban or deleted
+ * account therefore takes effect on existing connections as well.
  */
-async function verifySocketPacket(_packet, next) {
-  try {
-    const userId = getSessionUserId(this);
+function installSocketPacketGuard(socket) {
+  socket.use(async (_packet, next) => {
+    try {
+      const userId = getSessionUserId(socket);
 
-    if (!userId) {
-      this.disconnect(true);
-      return next(new Error("Authentication required."));
+      if (!userId) {
+        socket.disconnect(true);
+        return next(new Error("Authentication required."));
+      }
+
+      const user = await findActiveUser(userId);
+
+      if (!user) {
+        socket.disconnect(true);
+        return next(new Error("Account is unavailable."));
+      }
+
+      socket.data.user = user;
+      return next();
+    } catch (error) {
+      return next(error);
     }
-
-    const user = await findActiveUser(userId);
-
-    if (!user) {
-      this.disconnect(true);
-      return next(new Error("Account is unavailable."));
-    }
-
-    this.data.user = user;
-    return next();
-  } catch (error) {
-    return next(error);
-  }
+  });
 }
 
 module.exports = {
   verifySocketHandshake,
-  verifySocketPacket
+  installSocketPacketGuard
 };
