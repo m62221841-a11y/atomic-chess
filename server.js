@@ -143,7 +143,14 @@ app.use(sessionMiddleware);
 // Same-origin protection for cookie-authenticated state-changing requests.
 // SameSite=Lax is useful defense-in-depth, but checking Origin and Fetch
 // Metadata also blocks cross-site POST/PUT/PATCH/DELETE requests.
-const expectedAppOrigin = new URL(APP_URL).origin;
+const configuredAppOrigin = (() => {
+  try {
+    return new URL(APP_URL).origin;
+  } catch {
+    return null;
+  }
+})();
+
 app.use((req, res, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     return next();
@@ -151,8 +158,16 @@ app.use((req, res, next) => {
 
   const origin = req.get("origin");
   const fetchSite = req.get("sec-fetch-site");
+  const requestOrigin = `${req.protocol}://${req.get("host")}`;
 
-  if (fetchSite === "cross-site" || (origin && origin !== expectedAppOrigin)) {
+  // Use the actual public request origin so deployments on a custom
+  // domain are not accidentally locked to localhost when APP_URL is unset.
+  const allowedOrigins = new Set([requestOrigin, configuredAppOrigin].filter(Boolean));
+
+  if (
+    fetchSite === "cross-site" ||
+    (origin && !allowedOrigins.has(origin))
+  ) {
     return res.status(403).json({
       error: "درخواست از مبدأ غیرمجاز پذیرفته نشد."
     });
