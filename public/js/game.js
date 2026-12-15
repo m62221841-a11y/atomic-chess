@@ -1399,16 +1399,17 @@
     );
 
     if (!response.success) {
-      if ((response.message || "").includes("هنوز هر دو بازیکن")) {
+      const message = response.message || "";
+
+      if (message.includes("هنوز هر دو بازیکن")) {
         showInfo("اتاق ساخته شد؛ منتظر ورود بازیکن دوم هستیم...");
-      } else {
-        showError(
-          response.message ||
-          "ورود به بازی انجام نشد."
-        );
+        return "waiting";
       }
 
-      return false;
+      showError(message || "ورود به بازی انجام نشد.");
+
+      // Only retry automatically for a temporary missing socket response.
+      return message.includes("پاسخی از سرور") ? "retry" : false;
     }
 
     playerColor = response.color;
@@ -1468,7 +1469,11 @@
           const joined = await joinGame();
           joiningGame = false;
 
-          if (!joined) scheduleRoomCheck();
+          if (joined === "waiting" || joined === "retry") {
+            scheduleRoomCheck();
+          } else if (!joined) {
+            roomCheckStopped = true;
+          }
           return;
         }
 
@@ -1522,7 +1527,9 @@
       const joined = await joinGame();
       joiningGame = false;
 
-      if (!joined) scheduleRoomCheck();
+      if (joined === "waiting" || joined === "retry") {
+        scheduleRoomCheck();
+      }
     });
 
     socket.on("connect_error", () => {
