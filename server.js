@@ -250,6 +250,35 @@ const io = new Server(server, {
 // Share sessions with Socket.IO
 io.engine.use(sessionMiddleware);
 
+// Revalidate the account when each realtime connection is established.
+// This prevents a revoked or banned account from opening new sockets.
+io.use(async (socket, next) => {
+  const userId = socket.request?.session?.userId;
+
+  if (!userId) {
+    return next(new Error("برای اتصال به بازی ابتدا وارد حساب شوید."));
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT id
+       FROM users
+       WHERE id = $1
+         AND is_banned = FALSE
+       LIMIT 1`,
+      [userId]
+    );
+
+    if (!result.rows[0]) {
+      return next(new Error("این حساب اجازه اتصال به بازی را ندارد."));
+    }
+
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // Register socket features
 registerGameSocket(io);
 registerChatSocket(io);
