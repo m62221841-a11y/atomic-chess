@@ -109,7 +109,23 @@ async function getOrCreateGame(client, room) {
   );
 
   if (existing.rows[0]) {
-    return existing.rows[0];
+    const current = existing.rows[0];
+    if (current.white_time_ms == null || current.black_time_ms == null) {
+      const control = room.time_control || current.time_control || "10+0";
+      const baseMs = parseTimeControl(control).baseMs;
+      const updated = await client.query(
+        `UPDATE games
+         SET time_control = $1,
+             white_time_ms = COALESCE(white_time_ms, $2),
+             black_time_ms = COALESCE(black_time_ms, $2),
+             last_move_at = COALESCE(last_move_at, started_at, NOW())
+         WHERE id = $3
+         RETURNING *`,
+        [control, baseMs, current.id]
+      );
+      return updated.rows[0];
+    }
+    return current;
   }
 
   const chess = createGame();
@@ -621,6 +637,24 @@ function registerGameSocket(io) {
           throw new Error("الان نوبت شما نیست.");
         }
 
+        const clockBeforeMove = getClockSnapshot(gameRow);
+        if (clockBeforeMove) {
+          const remainingMs = color === "white"
+            ? clockBeforeMove.whiteMs
+            : clockBeforeMove.blackMs;
+
+          if (remainingMs <= 0) {
+            const timeoutResult = color === "white" ? "black_win" : "white_win";
+            const ratings = await completeGame(client, gameRow, room.id, timeoutResult);
+            await client.query("COMMIT");
+            transactionStarted = false;
+            const finished = { result: timeoutResult, reason: "timeout", ratings };
+            io.to(getGameRoom(roomCode)).emit("game:finished", finished);
+            reply(callback, { success: false, message: "زمان شما تمام شد.", outcome: finished });
+            return;
+          }
+        }
+
         const moveResult = playMove(chess, {
           from: payload.from,
           to: payload.to,
@@ -630,6 +664,32 @@ function registerGameSocket(io) {
         const gameState = getGameState(chess);
         const outcome = getGameResult(chess);
         const moveNumber = chess.history().length;
+
+        if (clockBeforeMove) {
+          const whiteMs = color === "white"
+            ? clockBeforeMove.whiteMs + clockBeforeMove.incrementMs
+            : clockBeforeMove.whiteMs;
+          const blackMs = color === "black"
+            ? clockBeforeMove.blackMs + clockBeforeMove.incrementMs
+            : clockBeforeMove.blackMs;
+
+          gameState.clock = {
+            whiteMs,
+            blackMs,
+            incrementMs: clockBeforeMove.incrementMs,
+            turn: chess.turn() === "w" ? "white" : "black",
+            running: !outcome.finished
+          };
+
+          await client.query(
+            `UPDATE games
+             SET white_time_ms = $1,
+                 black_time_ms = $2,
+                 last_move_at = NOW()
+             WHERE id = $3`,
+            [whiteMs, blackMs, gameRow.id]
+          );
+        }
 
         await client.query(
           `INSERT INTO game_moves (
