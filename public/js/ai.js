@@ -214,12 +214,21 @@
     setStatus("بازی جدید آماده است؛ شما سفید هستید.");
   }
 
-  function openScreen() {
-    if (!window.AtomicAuth?.isLoggedIn) {
+  async function openScreen() {
+    // Re-check the session on demand instead of relying on the initial page-load
+    // request, which may still be in flight when the user clicks the AI button.
+    let user = window.AtomicAuth?.currentUser || null;
+
+    if (!user && window.AtomicAuth?.loadCurrentUser) {
+      user = await window.AtomicAuth.loadCurrentUser();
+    }
+
+    if (!user) {
       window.AtomicAuth?.openAuthModal("login");
       notify("برای بازی با هوش مصنوعی ابتدا وارد حساب شوید.", "error");
       return;
     }
+
     createScreen();
     startNewGame();
   }
