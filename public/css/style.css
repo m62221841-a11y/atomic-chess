@@ -406,6 +406,8 @@ a {
 
 /* Sections */
 
+[hidden] { display: none !important; }
+
 .quick-actions-section,
 .content-section {
   padding: 35px 0;
@@ -819,6 +821,8 @@ select:focus-visible {
 }
 
 @media (max-width: 900px) {
+  main { padding-bottom: 88px; }
+
   .app-sidebar {
     position: fixed;
     top: auto;
