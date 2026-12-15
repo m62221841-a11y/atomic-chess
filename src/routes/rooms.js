@@ -107,8 +107,10 @@ router.get("/public", async (req, res, next) => {
        WHERE r.visibility = 'public'
          AND r.status = 'waiting'
          AND r.black_player_id IS NULL
+         AND r.owner_id <> $1
        ORDER BY r.created_at DESC
-       LIMIT 50`
+       LIMIT 50`,
+      [req.user.id]
     );
 
     return res.json({ rooms: result.rows });
