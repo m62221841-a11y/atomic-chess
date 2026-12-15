@@ -271,10 +271,33 @@ app.use((error, req, res, next) => {
 
 // Socket.IO
 const io = new Server(server, {
+  // Reflect the requesting origin only after allowRequest validates it below.
+  // A fixed APP_URL defaulting to localhost breaks Socket.IO on hosted domains.
   cors: {
-    origin: APP_URL,
+    origin: true,
     methods: ["GET", "POST"],
     credentials: true
+  },
+
+  allowRequest: (req, callback) => {
+    const origin = req.headers.origin;
+    const fetchSite = req.headers["sec-fetch-site"];
+    const forwardedProto = String(
+      req.headers["x-forwarded-proto"] || ""
+    ).split(",")[0].trim();
+    const protocol =
+      forwardedProto || (req.socket.encrypted ? "https" : "http");
+    const host = req.headers.host;
+    const requestOrigin = host ? `${protocol}://${host}` : null;
+    const allowedOrigins = new Set(
+      [requestOrigin, configuredAppOrigin].filter(Boolean)
+    );
+
+    const allowed =
+      fetchSite !== "cross-site" &&
+      (!origin || allowedOrigins.has(origin));
+
+    callback(null, allowed);
   },
 
   transports: ["websocket", "polling"],
