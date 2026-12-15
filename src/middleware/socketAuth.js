@@ -6,6 +6,15 @@ function getSessionUserId(socket) {
   return socket.request?.session?.userId || null;
 }
 
+function readStoredSession(sessionStore, sessionId) {
+  return new Promise((resolve, reject) => {
+    sessionStore.get(sessionId, (error, sessionData) => {
+      if (error) return reject(error);
+      resolve(sessionData || null);
+    });
+  });
+}
+
 async function findActiveUser(userId) {
   const result = await pool.query(
     `SELECT id, username, display_name, is_banned
@@ -43,17 +52,31 @@ async function verifySocketHandshake(socket, next) {
 }
 
 /**
- * Re-check account status for every incoming socket event. A ban or deleted
- * account therefore takes effect on existing connections as well.
+ * Re-check the persisted session and account for every incoming socket event.
+ * Logout/session regeneration and account bans now invalidate existing sockets.
  */
-function installSocketPacketGuard(socket) {
+function installSocketPacketGuard(socket, sessionStore) {
   socket.use(async (_packet, next) => {
     try {
+      const sessionId = socket.request?.sessionID;
       const userId = getSessionUserId(socket);
 
-      if (!userId) {
+      if (!sessionId || !userId) {
         socket.disconnect(true);
         return next(new Error("Authentication required."));
+      }
+
+      const storedSession = await readStoredSession(
+        sessionStore,
+        sessionId
+      );
+
+      if (
+        !storedSession ||
+        String(storedSession.userId) !== String(userId)
+      ) {
+        socket.disconnect(true);
+        return next(new Error("Session is no longer valid."));
       }
 
       const user = await findActiveUser(userId);
