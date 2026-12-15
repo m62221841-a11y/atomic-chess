@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS games (
 
     white_time_ms BIGINT,
     black_time_ms BIGINT,
+    last_move_at TIMESTAMPTZ,
     time_control VARCHAR(20) NOT NULL DEFAULT '10+0',
     started_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -88,6 +89,7 @@ ALTER TABLE games ADD COLUMN IF NOT EXISTS fen TEXT;
 ALTER TABLE games ADD COLUMN IF NOT EXISTS pgn TEXT;
 ALTER TABLE games ADD COLUMN IF NOT EXISTS turn VARCHAR(1);
 ALTER TABLE games ADD COLUMN IF NOT EXISTS ended_at TIMESTAMPTZ;
+ALTER TABLE games ADD COLUMN IF NOT EXISTS last_move_at TIMESTAMPTZ;
 
 -- انتقال اطلاعات قدیمی به ستون‌های جدید
 UPDATE games
