@@ -465,24 +465,44 @@
       ...main.querySelectorAll(":scope > section")
     ];
 
-    sidebar.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-section]");
-      if (!button) return;
+    function showSection(target) {
+      const exists = target === "home" ||
+        sections.some((section) => section.id === target);
+      if (!exists) return;
 
-      const target = button.dataset.section;
       sections.forEach((section) => {
-        section.hidden = target !== "home" && section.id !== target &&
-          !(target === "home" && section.matches(".hero-section, .quick-actions-section"));
-        if (target === "home") {
-          section.hidden = !section.matches(".hero-section, .quick-actions-section");
-        }
+        section.hidden = target === "home"
+          ? !section.matches(".hero-section, .quick-actions-section")
+          : section.id !== target;
       });
 
       sidebar.querySelectorAll(".sidebar-link").forEach((item) => {
-        item.classList.toggle("active", item === button);
+        item.classList.toggle("active", item.dataset.section === target);
+      });
+
+      $(".main-nav .nav-link").forEach((item) => {
+        item.classList.toggle(
+          "active",
+          item.getAttribute("href") === (target === "home" ? "#home" : `#${target}`)
+        );
       });
 
       window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    sidebar.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-section]");
+      if (!button) return;
+      showSection(button.dataset.section);
+    });
+
+    $(".main-nav .nav-link").forEach((link) => {
+      link.addEventListener("click", (event) => {
+        const target = link.getAttribute("href")?.slice(1);
+        if (!target) return;
+        event.preventDefault();
+        showSection(target);
+      });
     });
   }
 
