@@ -456,6 +456,36 @@
     }
   }
 
+  function setupSectionNavigation() {
+    const main = $("#home");
+    const sidebar = $("#app-sidebar");
+    if (!main || !sidebar) return;
+
+    const sections = [
+      ...main.querySelectorAll(":scope > section")
+    ];
+
+    sidebar.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-section]");
+      if (!button) return;
+
+      const target = button.dataset.section;
+      sections.forEach((section) => {
+        section.hidden = target !== "home" && section.id !== target &&
+          !(target === "home" && section.matches(".hero-section, .quick-actions-section"));
+        if (target === "home") {
+          section.hidden = !section.matches(".hero-section, .quick-actions-section");
+        }
+      });
+
+      sidebar.querySelectorAll(".sidebar-link").forEach((item) => {
+        item.classList.toggle("active", item === button);
+      });
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
   function setupEvents() {
     [
       $("#create-room-button"),
@@ -510,6 +540,7 @@
 
   async function initialize() {
     setupAuthListener();
+    setupSectionNavigation();
 
     const url = new URL(window.location.href);
 
