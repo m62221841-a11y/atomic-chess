@@ -480,7 +480,7 @@
         item.classList.toggle("active", item.dataset.section === target);
       });
 
-      $(".main-nav .nav-link").forEach((item) => {
+      $$(".main-nav .nav-link").forEach((item) => {
         item.classList.toggle(
           "active",
           item.getAttribute("href") === (target === "home" ? "#home" : `#${target}`)
@@ -496,7 +496,7 @@
       showSection(button.dataset.section);
     });
 
-    $(".main-nav .nav-link").forEach((link) => {
+    $$(".main-nav .nav-link").forEach((link) => {
       link.addEventListener("click", (event) => {
         const target = link.getAttribute("href")?.slice(1);
         if (!target) return;
