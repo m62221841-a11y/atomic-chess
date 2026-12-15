@@ -135,10 +135,12 @@
           <p>اتاق بازی:
             <strong id="ag-room-code"></strong>
           </p>
+          <p class="ag-invite-url" id="ag-invite-url"></p>
         </div>
-        <a href="/" class="button button-outline">
-          بازگشت به خانه
-        </a>
+        <div class="ag-header-actions">
+          <button id="ag-copy-invite" class="button button-primary" type="button">کپی لینک دعوت</button>
+          <a href="/" class="button button-outline">بازگشت به خانه</a>
+        </div>
       </div>
 
       <div class="ag-game-layout">
@@ -221,6 +223,13 @@
     }
 
     $("ag-room-code").textContent = roomCode;
+    const inviteDisplay = $("ag-invite-url");
+    if (inviteDisplay) {
+      inviteDisplay.textContent = new URL(
+        `/?room=${encodeURIComponent(roomCode)}`,
+        window.location.origin
+      ).toString();
+    }
 
     addGameStyles();
     setupPageButtons();
@@ -249,6 +258,21 @@
         gap: 15px;
         margin-bottom: 25px;
         flex-wrap: wrap;
+      }
+
+      .ag-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .ag-invite-url {
+        direction: ltr;
+        text-align: right;
+        overflow-wrap: anywhere;
+        color: var(--muted);
+        font-size: 11px !important;
       }
 
       .ag-game-header h1 {
@@ -509,6 +533,48 @@
     $("ag-leave-voice")?.addEventListener("click", leaveVoice);
 
     $("ag-chat-form")?.addEventListener("submit", sendChat);
+    $("ag-copy-invite")?.addEventListener("click", copyInviteLink);
+  }
+
+  async function copyInviteLink() {
+    const inviteLink = new URL(
+      `/?room=${encodeURIComponent(roomCode)}`,
+      window.location.origin
+    ).toString();
+
+    const textArea = document.createElement("textarea");
+    textArea.value = inviteLink;
+    textArea.setAttribute("readonly", "");
+    textArea.style.position = "fixed";
+    textArea.style.opacity = "0";
+    document.body.appendChild(textArea);
+    textArea.select();
+
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(inviteLink);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied) {
+      try {
+        copied = document.execCommand("copy");
+      } catch {
+        copied = false;
+      }
+    }
+
+    textArea.remove();
+    const display = $("ag-invite-url");
+    if (display) display.textContent = inviteLink;
+
+    showInfo(copied
+      ? "لینک دعوت کپی شد."
+      : "کپی خودکار ممکن نشد؛ لینک بالای صفحه را دستی کپی کن.");
   }
 
   // =========================================
