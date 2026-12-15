@@ -389,12 +389,6 @@
     const container = $("#leaderboard-list");
     if (!container) return;
 
-    if (!window.AtomicAuth?.isLoggedIn) {
-      container.textContent =
-        "برای مشاهده جدول رتبه‌بندی وارد حساب شو.";
-      return;
-    }
-
     try {
       const data = await apiRequest("/users/leaderboard");
       const users = Array.isArray(data.users)
