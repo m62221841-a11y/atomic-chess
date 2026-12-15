@@ -36,14 +36,31 @@ const NODE_ENV = process.env.NODE_ENV || "development";
 const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 
-if (
-  NODE_ENV === "production" &&
-  (!SESSION_SECRET ||
-    SESSION_SECRET === "replace_this_with_a_long_random_secret")
-) {
-  throw new Error(
-    "SESSION_SECRET must be set to a strong secret in production."
-  );
+if (NODE_ENV === "production") {
+  if (
+    !SESSION_SECRET ||
+    SESSION_SECRET === "replace_this_with_a_long_random_secret" ||
+    SESSION_SECRET.length < 32
+  ) {
+    throw new Error(
+      "SESSION_SECRET must be a unique secret of at least 32 characters in production."
+    );
+  }
+
+  let configuredOrigin;
+
+  try {
+    configuredOrigin = new URL(APP_URL);
+  } catch {
+    throw new Error("APP_URL must be a valid absolute URL in production.");
+  }
+
+  if (
+    configuredOrigin.protocol !== "https:" ||
+    configuredOrigin.hostname === "localhost"
+  ) {
+    throw new Error("APP_URL must be the public HTTPS origin in production.");
+  }
 }
 
 if (NODE_ENV !== "production" && !SESSION_SECRET) {
