@@ -544,6 +544,69 @@
           max-width: 560px;
         }
       }
+
+      @media (max-width: 520px) {
+        .ag-game-screen {
+          padding: 12px 0 32px;
+        }
+
+        .ag-game-header {
+          align-items: stretch;
+          gap: 10px;
+          margin-bottom: 14px;
+        }
+
+        .ag-header-actions {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          width: 100%;
+        }
+
+        .ag-header-actions > * {
+          min-width: 0;
+          min-height: 44px;
+          justify-content: center;
+          text-align: center;
+        }
+
+        .ag-invite-url {
+          display: block;
+          max-width: 100%;
+          padding: 6px 0;
+          line-height: 1.7;
+        }
+
+        .ag-board {
+          border-width: 3px;
+          margin: 10px auto;
+        }
+
+        .ag-chat-list {
+          height: min(36vh, 240px);
+          min-height: 150px;
+        }
+
+        .ag-chat-form {
+          align-items: stretch;
+          flex-wrap: wrap;
+        }
+
+        .ag-chat-form input {
+          min-height: 44px;
+          flex: 1 1 100%;
+          font-size: 16px;
+        }
+
+        .ag-chat-form button {
+          min-height: 44px;
+          width: 100%;
+        }
+
+        .ag-game-actions button,
+        .ag-voice-panel button {
+          min-height: 44px;
+        }
+      }
     `;
 
     document.head.appendChild(style);
