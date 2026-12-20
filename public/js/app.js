@@ -467,10 +467,13 @@
   async function quickPlay() {
     if (!requireLogin()) return;
 
-    const roomsSection = $("#rooms");
-
-    if (roomsSection) {
-      roomsSection.scrollIntoView({
+    // Reveal the rooms section before trying to scroll to it; inactive
+    // sections are hidden by the single-section navigation.
+    const roomsNavigation = $('[data-section="rooms"]');
+    if (roomsNavigation) {
+      roomsNavigation.click();
+    } else {
+      $("#rooms")?.scrollIntoView({
         behavior: "smooth",
         block: "start"
       });
