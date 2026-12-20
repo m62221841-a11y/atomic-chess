@@ -224,6 +224,7 @@ router.post("/register", authLimiter, async (req, res, next) => {
          games_lost,
          games_drawn,
          is_verified,
+         is_admin,
          created_at`,
       [username, displayName, email, passwordHash]
     );
@@ -289,6 +290,7 @@ router.post("/login", authLimiter, async (req, res, next) => {
          games_drawn,
          is_verified,
          is_banned,
+         is_admin,
          created_at
        FROM users
        WHERE LOWER(username) = LOWER($1)
