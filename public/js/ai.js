@@ -57,6 +57,8 @@
       .atomic-ai-board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));width:min(100%,520px);aspect-ratio:1;margin:0 auto;border:4px solid #625477;border-radius:8px;overflow:hidden}
       .atomic-ai-square{border:0;border-radius:0;display:flex;align-items:center;justify-content:center;padding:0;font-size:clamp(22px,6vw,48px);cursor:pointer;color:#171421}
       .atomic-ai-square.light{background:#eee3cf}.atomic-ai-square.dark{background:#8c739d}
+      .atomic-ai-square.ai-piece-white{color:#fff;-webkit-text-stroke:1px #273449;text-shadow:0 2px 0 #64748b,0 4px 5px rgba(15,23,42,.65)}
+      .atomic-ai-square.ai-piece-black{color:#111827;-webkit-text-stroke:1px #f8fafc;text-shadow:0 2px 0 rgba(255,255,255,.55),0 4px 5px rgba(15,23,42,.5)}
       .atomic-ai-square.selected{outline:4px solid #f5c451;outline-offset:-4px}
       .atomic-ai-square.legal{box-shadow:inset 0 0 0 5px rgba(34,160,100,.7)}
       .atomic-ai-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px}
@@ -103,7 +105,16 @@
         button.className = "atomic-ai-square " + ((row + col) % 2 ? "dark" : "light");
         button.dataset.square = square;
         button.setAttribute("aria-label", square);
-        if (piece) button.textContent = PIECES[piece.color][piece.type];
+        if (piece) {
+          button.textContent = PIECES[piece.color][piece.type];
+          button.classList.add(
+            piece.color === "w" ? "ai-piece-white" : "ai-piece-black"
+          );
+          button.setAttribute(
+            "aria-label",
+            square + (piece.color === "w" ? " مهره سفید" : " مهره سیاه")
+          );
+        }
         if (selected === square) button.classList.add("selected");
         if (legalTargets.includes(square)) button.classList.add("legal");
         button.disabled = busy || game.isGameOver();
