@@ -502,7 +502,7 @@
       ...main.querySelectorAll(":scope > section")
     ];
 
-    function showSection(target) {
+    function showSection(target, updateUrl = true) {
       const exists = target === "home" ||
         sections.some((section) => section.id === target);
       if (!exists) return;
@@ -517,12 +517,18 @@
         item.classList.toggle("active", item.dataset.section === target);
       });
 
-      $$(".main-nav .nav-link").forEach((item) => {
+      $(".main-nav .nav-link").forEach((item) => {
         item.classList.toggle(
           "active",
           item.getAttribute("href") === (target === "home" ? "#home" : `#${target}`)
         );
       });
+
+      // Keep each app section addressable and make browser Back/Forward work.
+      const nextHash = target === "home" ? "" : `#${target}`;
+      if (updateUrl && window.location.hash !== nextHash) {
+        window.history.pushState({ section: target }, "", nextHash || window.location.pathname);
+      }
 
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -542,9 +548,16 @@
       });
     });
 
-    // Start on the home view instead of rendering every section as one
-    // long page before the visitor touches the navigation.
-    showSection("home");
+    // Restore direct links and browser history while keeping one section visible.
+    window.addEventListener("popstate", () => {
+      showSection(window.location.hash.slice(1) || "home", false);
+    });
+    window.addEventListener("hashchange", () => {
+      showSection(window.location.hash.slice(1) || "home", false);
+    });
+
+    const initialSection = window.location.hash.slice(1) || "home";
+    showSection(initialSection);
   }
 
   function setupEvents() {
