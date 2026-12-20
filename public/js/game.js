@@ -243,6 +243,52 @@
     setupPageButtons();
   }
 
+  function showWaitingScreen() {
+    const screen = $("ag-game-screen");
+    const layout = screen?.querySelector(".ag-game-layout");
+    if (!screen || !layout) return;
+
+    document.body.classList.add("ag-room-waiting");
+    layout.hidden = true;
+
+    let panel = $("ag-waiting-panel");
+    if (!panel) {
+      panel = document.createElement("section");
+      panel.id = "ag-waiting-panel";
+      panel.className = "ag-waiting-panel";
+      panel.innerHTML = `
+        <div class="ag-waiting-card">
+          <div class="ag-waiting-icon">♟</div>
+          <h2>اتاق آماده است!</h2>
+          <p>منتظریم بازیکن دوم وارد شود.</p>
+          <strong class="ag-waiting-code"></strong>
+          <p class="ag-waiting-hint">لینک دعوت را برای دوستت بفرست تا بازی شروع شود.</p>
+          <button id="ag-waiting-copy" class="button button-primary" type="button">کپی لینک دعوت</button>
+          <p class="ag-waiting-live" aria-live="polite">در حال بررسی ورود حریف…</p>
+        </div>`;
+      screen.appendChild(panel);
+      $("ag-waiting-copy")?.addEventListener("click", async () => {
+        const link = $("ag-invite-url")?.href;
+        if (!link) return;
+        try {
+          await navigator.clipboard.writeText(link);
+          showInfo("لینک دعوت کپی شد.");
+        } catch {
+          showInfo("لینک دعوت در بالای صفحه قرار دارد؛ آن را کپی کن.");
+        }
+      });
+    }
+    const code = panel.querySelector(".ag-waiting-code");
+    if (code) code.textContent = roomCode;
+  }
+
+  function hideWaitingScreen() {
+    document.body.classList.remove("ag-room-waiting");
+    $("ag-waiting-panel")?.remove();
+    const layout = $("ag-game-screen")?.querySelector(".ag-game-layout");
+    if (layout) layout.hidden = false;
+  }
+
   // =========================================
   // Game styles
   // =========================================
@@ -681,6 +727,47 @@
       body.ag-room-active .app-sidebar {
         display: none !important;
       }
+      body.ag-room-waiting {
+        height: 100dvh;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+      }
+      body.ag-room-waiting .app-shell {
+        height: 100dvh;
+        overflow: hidden;
+      }
+      body.ag-room-waiting .ag-game-screen {
+        height: 100dvh;
+        min-height: 0;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 14px 0;
+      }
+      .ag-waiting-panel {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        place-items: center;
+        padding: 12px;
+      }
+      .ag-waiting-card {
+        width: min(460px,100%);
+        padding: 30px 22px;
+        text-align: center;
+        background: linear-gradient(145deg,#10243d,#09182b);
+        border: 1px solid rgba(215,173,72,.3);
+        border-radius: 20px;
+        box-shadow: 0 16px 38px rgba(0,0,0,.28);
+      }
+      .ag-waiting-icon { font-size: 42px; color: #f0cf79; margin-bottom: 8px; }
+      .ag-waiting-card h2 { color: #f0cf79; margin-bottom: 8px; }
+      .ag-waiting-card p { color: #a8b5c8; font-size: 13px; }
+      .ag-waiting-code { display: block; color: #f4d78e; font-size: 24px; letter-spacing: 3px; margin: 14px 0; }
+      .ag-waiting-hint { margin-bottom: 14px; }
+      .ag-waiting-live { margin-top: 16px; }
       .ag-game-screen {
         min-height: 100vh;
         padding: 22px 0 34px;
@@ -1928,6 +2015,7 @@
 
       if (message.includes("هنوز هر دو بازیکن")) {
         showInfo("اتاق ساخته شد؛ منتظر ورود بازیکن دوم هستیم...");
+        showWaitingScreen();
         return "waiting";
       }
 
@@ -1937,6 +2025,7 @@
       return message.includes("پاسخی از سرور") ? "retry" : false;
     }
 
+    hideWaitingScreen();
     playerColor = response.color;
 
     updateGame(response.game);
