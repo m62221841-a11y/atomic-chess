@@ -65,6 +65,7 @@
     modal.classList.remove("hidden");
     modal.classList.add("active");
     modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("modal-open");
   }
 
   function closeModal(modal) {
@@ -73,6 +74,9 @@
     modal.classList.remove("active");
     modal.classList.add("hidden");
     modal.setAttribute("aria-hidden", "true");
+    if (!document.querySelector(".modal.active")) {
+      document.body.classList.remove("modal-open");
+    }
   }
 
   function closeAllModals() {
