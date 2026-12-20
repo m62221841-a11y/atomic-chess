@@ -30,6 +30,7 @@
   <script src="/js/game.js" defer></script>
   <script src="/js/app.js" defer></script>
   <script src="/js/tournaments.js" defer></script>
+  <script src="/js/social.js" defer></script>
   <script src="/js/account-recovery.js" defer></script>
 </head>
 
@@ -48,6 +49,9 @@
         <a href="#rooms" class="nav-link">اتاق‌ها</a>
         <a href="#tournaments" class="nav-link">لیگ‌ها</a>
         <a href="#leaderboard" class="nav-link">جدول رتبه‌بندی</a>
+        <a href="#community" class="nav-link hidden" id="community-nav-link">دوستان</a>
+        <a href="#notifications" class="nav-link hidden" id="notifications-nav-link">اعلان‌ها <span id="notifications-count"></span></a>
+        <a href="#admin" class="nav-link hidden" id="admin-nav-link">مدیریت</a>
       </nav>
 
       <div class="header-actions">
@@ -88,6 +92,9 @@
       <button class="sidebar-link" type="button" data-section="rooms">♟ <span>اتاق‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="tournaments">🏆 <span>لیگ‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="leaderboard">📊 <span>رتبه‌بندی</span></button>
+      <button class="sidebar-link hidden" type="button" data-section="community" id="community-sidebar-link">👥 <span>دوستان</span></button>
+      <button class="sidebar-link hidden" type="button" data-section="notifications" id="notifications-sidebar-link">🔔 <span>اعلان‌ها</span></button>
+      <button class="sidebar-link hidden" type="button" data-section="admin" id="admin-sidebar-link">🛡 <span>مدیریت</span></button>
     </aside>
 
     <main id="home">
@@ -373,6 +380,74 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- Friends and community -->
+      <section class="content-section" id="community">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">بازیکنان</span>
+            <h2>دوستان و ارتباطات</h2>
+          </div>
+          <button class="text-button" id="refresh-community-button" type="button">بروزرسانی ↻</button>
+        </div>
+        <div class="social-card">
+          <h3>جست‌وجوی بازیکن</h3>
+          <form id="player-search-form" class="social-search-form">
+            <input id="player-search-input" type="search" minlength="2" maxlength="30" placeholder="نام کاربری یا نام نمایشی" required>
+            <button class="button button-primary" type="submit">جست‌وجو</button>
+          </form>
+          <div id="player-search-results" class="social-list"></div>
+        </div>
+        <div class="social-columns">
+          <div class="social-card">
+            <h3>درخواست‌های دریافتی</h3>
+            <div id="friend-incoming-list" class="social-list"></div>
+          </div>
+          <div class="social-card">
+            <h3>درخواست‌های ارسالی</h3>
+            <div id="friend-outgoing-list" class="social-list"></div>
+          </div>
+          <div class="social-card">
+            <h3>دوستان من</h3>
+            <div id="friends-list" class="social-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Notifications -->
+      <section class="content-section" id="notifications">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">به‌روزرسانی‌ها</span>
+            <h2>اعلان‌ها</h2>
+          </div>
+          <button class="text-button" id="mark-all-notifications-read" type="button">خواندن همه</button>
+        </div>
+        <div id="notifications-list" class="social-list"></div>
+      </section>
+
+      <!-- Admin / moderation -->
+      <section class="content-section" id="admin">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">دسترسی مدیر</span>
+            <h2>پنل مدیریت و گزارش‌ها</h2>
+          </div>
+          <button class="text-button" id="refresh-admin-button" type="button">بروزرسانی ↻</button>
+        </div>
+        <div id="admin-summary" class="admin-summary"></div>
+        <div class="admin-toolbar">
+          <label for="admin-report-filter">فیلتر گزارش‌ها</label>
+          <select id="admin-report-filter">
+            <option value="pending">در انتظار بررسی</option>
+            <option value="reviewing">در حال بررسی</option>
+            <option value="all">همه گزارش‌ها</option>
+            <option value="resolved">رسیدگی‌شده</option>
+            <option value="rejected">ردشده</option>
+          </select>
+        </div>
+        <div id="admin-reports-list" class="social-list"></div>
       </section>
 
     </main>
