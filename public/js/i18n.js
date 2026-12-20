@@ -277,7 +277,31 @@
     button.setAttribute("title", language === "fa" ? "Switch to English" : "Switch to Persian");
   }
 
+  function installDirectionStyles() {
+    if (document.getElementById("atomic-i18n-styles")) return;
+    const style = document.createElement("style");
+    style.id = "atomic-i18n-styles";
+    style.textContent = `
+      body.language-en { font-family: Arial, Inter, sans-serif; }
+      body.language-en .app-shell { direction: ltr; }
+      body.language-en .app-sidebar { right: auto; left: 18px; }
+      body.language-en .modal-close { left: auto; right: 15px; }
+      body.language-en .toast-container { left: auto; right: 20px; }
+      body.language-en .join-room-form input { direction: ltr; }
+      body.language-en .chess-preview { direction: ltr; }
+      body.language-en .tournament-table { direction: ltr; }
+      body.language-en .admin-report { border-inline-start: 0; border-inline-end: 3px solid rgba(215,173,72,.5); }
+      body.language-en .footer { direction: ltr; }
+      body.language-en .app-sidebar { text-align: left; }
+      body.language-en .section-heading, body.language-en .room-card,
+      body.language-en .topbar, body.language-en .header-actions { direction: ltr; }
+      body.language-en .language-toggle { min-width: 76px; }
+    `;
+    document.head.appendChild(style);
+  }
+
   function initialize() {
+    installDirectionStyles();
     const button = document.getElementById("language-toggle");
     button?.addEventListener("click", () => setLanguage(language === "fa" ? "en" : "fa"));
     let saved = "fa";
