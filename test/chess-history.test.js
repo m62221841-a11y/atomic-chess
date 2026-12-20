@@ -45,3 +45,19 @@ test("loads legacy saved games that have no PGN using FEN", () => {
   assert.equal(restored.fen(), game.fen());
   assert.equal(restored.history().length, 0);
 });
+
+
+test("undoes the last move after restoring a saved PGN", () => {
+  const game = createGame();
+  playMove(game, { from: "e2", to: "e4" });
+  const afterFirstMove = game.fen();
+  playMove(game, { from: "e7", to: "e5" });
+
+  const restored = loadGame(game.fen(), game.pgn());
+  const undone = restored.undo();
+
+  assert.ok(undone);
+  assert.equal(restored.fen(), afterFirstMove);
+  assert.equal(restored.turn(), "b");
+  assert.equal(restored.history().length, 1);
+});
