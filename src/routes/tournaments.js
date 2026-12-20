@@ -5,7 +5,7 @@ const crypto = require("crypto");
 
 const { pool } = require("../config/database");
 const { requireAuth } = require("../middleware/auth");
-const { createRoundRobinSchedule } = require("../services/tournament");
+const { createRoundRobinSchedule, createKnockoutSchedule } = require("../services/tournament");
 
 const router = express.Router();
 
@@ -60,6 +60,7 @@ router.get("/", async (req, res, next) => {
          t.name,
          t.description,
          t.status,
+         t.format,
          t.time_control,
          t.max_players,
          t.created_at,
@@ -96,6 +97,7 @@ router.post("/", requireAuth, async (req, res, next) => {
   const description = String(req.body?.description || "").trim();
   const timeControl = String(req.body?.timeControl || "10+0");
   const maxPlayers = Number(req.body?.maxPlayers || 8);
+  const format = String(req.body?.format || "round_robin");
 
   if (name.length < 3 || name.length > 60) {
     return res.status(400).json({
@@ -107,6 +109,10 @@ router.post("/", requireAuth, async (req, res, next) => {
     return res.status(400).json({
       error: "توضیحات نباید بیشتر از ۳۰۰ کاراکتر باشد."
     });
+  }
+
+  if (!["round_robin", "knockout"].includes(format)) {
+    return res.status(400).json({ error: "نوع مسابقه معتبر نیست." });
   }
 
   if (!ALLOWED_TIME_CONTROLS.includes(timeControl)) {
@@ -128,17 +134,18 @@ router.post("/", requireAuth, async (req, res, next) => {
 
     const created = await client.query(
       `INSERT INTO tournaments (
-         name, description, owner_id, time_control, max_players
+         name, description, owner_id, time_control, max_players, format
        )
-       VALUES ($1, $2, $3, $4, $5)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, name, description, owner_id, status,
-                 time_control, max_players, created_at`,
+                 time_control, max_players, format, created_at`,
       [
         name,
         description || null,
         req.user.id,
         timeControl,
-        maxPlayers
+        maxPlayers,
+        format
       ]
     );
 
@@ -424,7 +431,16 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
       });
     }
 
-    const rounds = createRoundRobinSchedule(playerIds);
+    if (tournament.format === "knockout" && ![2, 4, 8].includes(playerIds.length)) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        error: "برای مسابقه حذفی باید دقیقاً ۲، ۴ یا ۸ بازیکن ثبت‌نام کرده باشند."
+      });
+    }
+
+    const rounds = tournament.format === "knockout"
+      ? createKnockoutSchedule(playerIds)
+      : createRoundRobinSchedule(playerIds);
     let matchCount = 0;
 
     for (let roundIndex = 0; roundIndex < rounds.length; roundIndex++) {
@@ -465,7 +481,9 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
     await client.query("COMMIT");
 
     return res.json({
-      message: "لیگ آغاز شد. برنامه همه دورها ساخته شده است.",
+      message: tournament.format === "knockout"
+        ? "مسابقه حذفی آغاز شد؛ برنده‌ها به دور بعد می‌روند. مساوی باعث ساخت بازی تکراری می‌شود."
+        : "لیگ آغاز شد. برنامه همه دورها ساخته شده است.",
       rounds: rounds.length,
       matches: matchCount
     });
