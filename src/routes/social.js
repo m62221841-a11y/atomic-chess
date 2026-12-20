@@ -198,27 +198,44 @@ router.patch("/friends/:id/respond", async (req, res, next) => {
   const id = parseId(req.params.id);
   if (!id) return res.status(400).json({ error: "شناسه درخواست معتبر نیست." });
   const accept = req.body?.accept === true;
+  const client = await pool.connect();
 
   try {
-    const result = await pool.query(
-      `UPDATE friendships
-       SET status = 'accepted'
+    await client.query("BEGIN");
+    const pending = await client.query(
+      `SELECT requester_id
+       FROM friendships
        WHERE id = $1 AND addressee_id = $2 AND status = 'pending'
-       RETURNING requester_id`,
+       FOR UPDATE`,
       [id, req.user.id]
     );
-    if (!result.rows[0]) {
+    const request = pending.rows[0];
+    if (!request) {
+      await client.query("ROLLBACK");
       return res.status(404).json({ error: "درخواست فعال پیدا نشد." });
     }
-    if (!accept) {
-      await pool.query("DELETE FROM friendships WHERE id = $1", [id]);
-      await notifyUser(result.rows[0].requester_id, "friend_declined", "درخواست دوستی پذیرفته نشد", "", "#community");
-      return res.json({ message: "درخواست رد شد." });
+
+    if (accept) {
+      await client.query(
+        "UPDATE friendships SET status = 'accepted' WHERE id = $1",
+        [id]
+      );
+    } else {
+      await client.query("DELETE FROM friendships WHERE id = $1", [id]);
     }
-    await notifyUser(result.rows[0].requester_id, "friend_accepted", "درخواست دوستی پذیرفته شد", req.user.display_name || req.user.username, "#community");
-    return res.json({ message: "درخواست دوستی پذیرفته شد." });
+    await client.query("COMMIT");
+
+    if (accept) {
+      await notifyUser(request.requester_id, "friend_accepted", "درخواست دوستی پذیرفته شد", req.user.display_name || req.user.username, "#community");
+      return res.json({ message: "درخواست دوستی پذیرفته شد." });
+    }
+    await notifyUser(request.requester_id, "friend_declined", "درخواست دوستی پذیرفته نشد", "", "#community");
+    return res.json({ message: "درخواست رد شد." });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     return next(error);
+  } finally {
+    client.release();
   }
 });
 
