@@ -32,7 +32,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       body.ac-bot-active { min-height:100vh; overflow:hidden; overscroll-behavior:none; background:#080f1b; }
       body.ac-bot-active .app-shell { width:min(1100px,calc(100% - 24px)); }
       body.ac-bot-active .topbar,body.ac-bot-active .app-sidebar,body.ac-bot-active #home,body.ac-bot-active .footer { display:none!important; }
-      .ac-bot-screen { min-height:100dvh; padding:16px 0; color:#f5f7fb; direction:rtl; }
+      .ac-bot-screen { height:100dvh; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:16px 0; color:#f5f7fb; direction:rtl; }
       .ac-bot-head,.ac-bot-panel { background:linear-gradient(145deg,#10243d,#09182b); border:1px solid rgba(215,173,72,.25); border-radius:18px; padding:16px; }
       .ac-bot-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
       .ac-bot-head h1 { color:#f0cf79; font-size:22px; }
