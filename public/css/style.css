@@ -1328,3 +1328,8 @@ select:focus-visible {
     flex-direction: column;
   }
 }
+
+.ag-game-screen [hidden],
+.social-item [hidden] {
+  display: none !important;
+}
