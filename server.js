@@ -19,7 +19,6 @@ const { pool } = require("./src/config/database");
 const authRoutes = require("./src/routes/auth");
 const roomRoutes = require("./src/routes/rooms");
 const userRoutes = require("./src/routes/users");
-const aiRoutes = require("./src/routes/ai");
 const tournamentRoutes = require("./src/routes/tournaments");
 const { requireAuth } = require("./src/middleware/auth");
 
@@ -195,20 +194,6 @@ const apiLimiter = rateLimit({
 
 app.use("/api", apiLimiter);
 
-// Separate rate limit for AI endpoints
-const aiLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  limit: 20,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-
-  message: {
-    success: false,
-    message:
-      "درخواست‌های هوش مصنوعی زیاد شده‌اند. کمی بعد دوباره تلاش کنید."
-  }
-});
-
 // Health check
 app.get("/health", async (req, res) => {
   try {
@@ -264,7 +249,6 @@ app.get("/api/config/realtime", requireAuth, (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/users", userRoutes);
-app.use("/api/ai", aiLimiter, aiRoutes);
 app.use("/api/tournaments", tournamentRoutes);
 
 // Static frontend files
