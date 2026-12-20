@@ -80,14 +80,16 @@
     heading.append(title, status);
 
     const description = document.createElement("p");
-    description.textContent = tournament.description || "لیگ دوره‌ای شطرنج";
+    description.textContent = tournament.description || (
+      tournament.format === "knockout" ? "مسابقه حذفی" : "لیگ دوره‌ای شطرنج"
+    );
 
     const meta = document.createElement("p");
     meta.className = "tournament-meta";
     meta.textContent =
       `سازنده: ${tournament.owner_display_name || tournament.owner_username} · ` +
       `${tournament.participant_count}/${tournament.max_players} بازیکن · ` +
-      `زمان: ${tournament.time_control}`;
+      `نوع: ${tournament.format === "knockout" ? "حذفی" : "دوره‌ای"} · زمان: ${tournament.time_control}`;
 
     const actions = document.createElement("div");
     actions.className = "tournament-card-actions";
@@ -340,7 +342,8 @@
           name: formData.get("name"),
           description: formData.get("description"),
           maxPlayers: Number(formData.get("maxPlayers")),
-          timeControl: formData.get("timeControl")
+          timeControl: formData.get("timeControl"),
+          format: formData.get("format") || "round_robin"
         }
       });
 
