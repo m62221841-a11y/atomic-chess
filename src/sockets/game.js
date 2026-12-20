@@ -727,6 +727,7 @@ function registerGameSocket(io) {
 
           await client.query("COMMIT");
           room.playerColor = color;
+          socket.data.gameRole = "player";
         } catch (error) {
           await client.query("ROLLBACK").catch(() => {});
           throw error;
@@ -816,6 +817,7 @@ function registerGameSocket(io) {
         game.clock = getClockSnapshot(gameRow);
 
         await socket.join(getGameRoom(roomCode));
+        socket.data.gameRole = "spectator";
 
         reply(callback, {
           success: true,
@@ -1417,6 +1419,7 @@ function registerGameSocket(io) {
     // -----------------------------
 
     socket.on("disconnect", () => {
+      if (socket.data.gameRole === "spectator") return;
       for (const roomName of socket.rooms) {
         if (roomName.startsWith("game:")) {
           socket.to(roomName).emit(
