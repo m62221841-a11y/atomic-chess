@@ -17,7 +17,7 @@ function getSocketUserId(socket) {
 }
 
 function getChatRoom(code) {
-  return `game:${code}`;
+  return `chat:${code}`;
 }
 
 function normalizeRoomCode(code) {
