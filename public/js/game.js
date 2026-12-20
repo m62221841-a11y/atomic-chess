@@ -728,30 +728,37 @@
         display: none !important;
       }
       body.ag-room-waiting {
-        height: 100dvh;
-        overflow: hidden;
-        overscroll-behavior: none;
-        touch-action: none;
+        min-height: 100%;
+        height: auto;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+        touch-action: pan-y;
       }
       body.ag-room-waiting .app-shell {
-        height: 100dvh;
-        overflow: hidden;
+        min-height: 100dvh;
+        height: auto;
+        overflow: visible;
       }
       body.ag-room-waiting .ag-game-screen {
-        height: 100dvh;
-        min-height: 0;
-        overflow: hidden;
+        min-height: 100dvh;
+        height: auto;
+        overflow: visible;
         display: flex;
         flex-direction: column;
-        justify-content: center;
-        padding: 14px 0;
+        justify-content: flex-start;
+        padding: 24px 0 max(32px, env(safe-area-inset-bottom));
       }
       .ag-waiting-panel {
-        flex: 1;
-        min-height: 0;
+        flex: 0 0 auto;
+        min-height: min(72dvh, 680px);
         display: grid;
         place-items: center;
-        padding: 12px;
+        padding: 18px 12px;
+      }
+      .ag-waiting-card {
+        max-height: none;
+        margin: auto;
       }
       .ag-waiting-card {
         width: min(460px,100%);
