@@ -168,9 +168,18 @@
     const button = document.createElement("button");
     button.type = "button";
     button.className = "button button-primary";
-    button.textContent = "ورود به اتاق";
 
-    button.addEventListener("click", () => joinRoom(code));
+    if (room.status === "playing") {
+      button.textContent = "تماشای بازی";
+      button.addEventListener("click", () => {
+        window.location.assign(
+          `/?room=${encodeURIComponent(code)}&spectate=1`
+        );
+      });
+    } else {
+      button.textContent = "ورود به اتاق";
+      button.addEventListener("click", () => joinRoom(code));
+    }
 
     card.append(title, details, button);
 
@@ -619,6 +628,8 @@
     const url = new URL(window.location.href);
 
     if (url.searchParams.has("room")) {
+      // A watch URL must never consume a vacant player seat.
+      if (url.searchParams.get("spectate") === "1") return;
       await handleInvitation();
       return;
     }
