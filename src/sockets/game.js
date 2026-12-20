@@ -1,6 +1,7 @@
 
 "use strict";
 
+const crypto = require("crypto");
 const { pool } = require("../config/database");
 
 const {
@@ -19,6 +20,7 @@ const {
 } = require("../services/clock");
 
 const drawOffers = new Map();
+const takebackRequests = new Map();
 const ELO_K_FACTOR = 32;
 
 // -----------------------------
@@ -31,6 +33,10 @@ function getSocketUserId(socket) {
 
 function getGameRoom(code) {
   return `game:${code}`;
+}
+
+function createRoomCode() {
+  return crypto.randomBytes(4).toString("hex").toUpperCase();
 }
 
 function normalizeCode(code) {
@@ -296,57 +302,120 @@ async function updatePlayerRatings(client, game, result) {
 }
 
 
+async function createTournamentMatchRoom(client, tournament, whiteId, blackId) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = createRoomCode();
+    const result = await client.query(
+      `INSERT INTO rooms (
+         room_code, owner_id, white_player_id, black_player_id,
+         status, visibility, time_control
+       )
+       VALUES ($1, $2, $3, $4, 'playing', 'private', $5)
+       ON CONFLICT (room_code) DO NOTHING
+       RETURNING id, room_code`,
+      [code, tournament.owner_id, whiteId, blackId, tournament.time_control]
+    );
+    if (result.rows[0]) return result.rows[0];
+  }
+  throw new Error("ساخت اتاق دور بعدی مسابقه ناموفق بود.");
+}
+
 async function completeTournamentMatch(client, roomId, result) {
   const matchResult = await client.query(
-    `SELECT
-       tournament_id,
-       white_player_id,
-       black_player_id
-     FROM tournament_matches
-     WHERE room_id = $1
-     FOR UPDATE`,
+    `SELECT tm.tournament_id, tm.white_player_id, tm.black_player_id,
+            tm.round_number, t.format, t.owner_id, t.time_control
+     FROM tournament_matches tm
+     JOIN tournaments t ON t.id = tm.tournament_id
+     WHERE tm.room_id = $1
+     FOR UPDATE OF tm, t`,
     [roomId]
   );
-
   const match = matchResult.rows[0];
   if (!match) return;
 
-  const winnerId =
-    result === "white_win"
-      ? match.white_player_id
-      : result === "black_win"
-        ? match.black_player_id
-        : null;
+  // Knockout draws are replayed in the same bracket slot, never auto-awarded.
+  if (match.format === "knockout" && result === "draw") {
+    const replayRoom = await createTournamentMatchRoom(
+      client, match, match.white_player_id, match.black_player_id
+    );
+    await client.query(
+      `UPDATE tournament_matches
+       SET room_id = $1, status = 'pending', result = NULL,
+           winner_id = NULL, finished_at = NULL
+       WHERE room_id = $2 AND status = 'pending'`,
+      [replayRoom.id, roomId]
+    );
+    return;
+  }
+
+  const winnerId = result === "white_win"
+    ? match.white_player_id
+    : result === "black_win"
+      ? match.black_player_id
+      : null;
 
   const updated = await client.query(
     `UPDATE tournament_matches
-     SET status = 'finished',
-         result = $1,
-         winner_id = $2,
-         finished_at = NOW()
-     WHERE room_id = $3
-       AND status = 'pending'`,
+     SET status = 'finished', result = $1, winner_id = $2, finished_at = NOW()
+     WHERE room_id = $3 AND status = 'pending'`,
     [result, winnerId, roomId]
   );
-
   if (updated.rowCount === 0) return;
 
-  const remaining = await client.query(
-    `SELECT COUNT(*)::INTEGER AS count
-     FROM tournament_matches
-     WHERE tournament_id = $1
-       AND status <> 'finished'`,
-    [match.tournament_id]
-  );
-
-  if (remaining.rows[0].count === 0) {
-    await client.query(
-      `UPDATE tournaments
-       SET status = 'completed',
-           completed_at = NOW()
-       WHERE id = $1
-         AND status = 'in_progress'`,
+  if (match.format !== "knockout") {
+    const remaining = await client.query(
+      `SELECT COUNT(*)::INTEGER AS count
+       FROM tournament_matches
+       WHERE tournament_id = $1 AND status <> 'finished'`,
       [match.tournament_id]
+    );
+    if (remaining.rows[0].count === 0) {
+      await client.query(
+        `UPDATE tournaments SET status = 'completed', completed_at = NOW()
+         WHERE id = $1 AND status = 'in_progress'`,
+        [match.tournament_id]
+      );
+    }
+    return;
+  }
+
+  const pendingRound = await client.query(
+    `SELECT COUNT(*)::INTEGER AS count FROM tournament_matches
+     WHERE tournament_id = $1 AND round_number = $2 AND status <> 'finished'`,
+    [match.tournament_id, match.round_number]
+  );
+  if (pendingRound.rows[0].count > 0) return;
+
+  const winnersResult = await client.query(
+    `SELECT winner_id FROM tournament_matches
+     WHERE tournament_id = $1 AND round_number = $2 AND status = 'finished'
+     ORDER BY id`,
+    [match.tournament_id, match.round_number]
+  );
+  const winners = winnersResult.rows.map((row) => row.winner_id).filter((id) => id != null);
+
+  if (winners.length === 1) {
+    await client.query(
+      `UPDATE tournaments SET status = 'completed', completed_at = NOW()
+       WHERE id = $1 AND status = 'in_progress'`,
+      [match.tournament_id]
+    );
+    return;
+  }
+  if (winners.length < 2 || winners.length % 2 !== 0) {
+    throw new Error("برندگان دور حذفی برای ساخت دور بعد معتبر نیستند.");
+  }
+
+  for (let index = 0; index < winners.length; index += 2) {
+    const first = winners[index], second = winners[index + 1];
+    const whiteId = index % 4 === 0 ? first : second;
+    const blackId = index % 4 === 0 ? second : first;
+    const nextRoom = await createTournamentMatchRoom(client, match, whiteId, blackId);
+    await client.query(
+      `INSERT INTO tournament_matches (
+         tournament_id, round_number, room_id, white_player_id, black_player_id
+       ) VALUES ($1, $2, $3, $4, $5)`,
+      [match.tournament_id, Number(match.round_number) + 1, nextRoom.id, whiteId, blackId]
     );
   }
 }
@@ -567,6 +636,7 @@ function registerGameSocket(io) {
 
     // -----------------------------
     socket.data.userId = String(userId);
+    socket.join(`user:${userId}`);
 
     // Join game
     // -----------------------------
@@ -991,6 +1061,7 @@ function registerGameSocket(io) {
         transactionStarted = false;
 
         drawOffers.delete(roomCode);
+        takebackRequests.delete(roomCode);
 
         const update = {
           move: moveResult.move,
@@ -1019,6 +1090,158 @@ function registerGameSocket(io) {
         });
       } finally {
         client?.release();
+      }
+    });
+
+    // -----------------------------
+    // Request/answer takeback (one ply, only after the opponent's move).
+    // -----------------------------
+
+    socket.on("game:request-takeback", async (payload = {}, callback) => {
+      try {
+        const roomCode = normalizeCode(payload.roomCode);
+        const { room, color } = await getRoomAndPlayer(roomCode, userId);
+        if (room.status !== "playing") throw new Error("این بازی در حال اجرا نیست.");
+
+        const current = await pool.query(
+          `SELECT * FROM games WHERE room_id = $1 AND status = 'playing'
+           ORDER BY started_at DESC LIMIT 1`,
+          [room.id]
+        );
+        const game = current.rows[0];
+        if (!game) throw new Error("بازی فعالی پیدا نشد.");
+
+        const chess = loadGame(game.fen, game.pgn);
+        const currentTurn = chess.turn() === "w" ? "white" : "black";
+        if (currentTurn !== color) {
+          throw new Error("درخواست برگشت فقط پس از حرکت حریف و در نوبت خودت ممکن است.");
+        }
+
+        const lastMoveResult = await pool.query(
+          `SELECT id, player_id FROM game_moves
+           WHERE game_id = $1 ORDER BY move_number DESC, id DESC LIMIT 1`,
+          [game.id]
+        );
+        const lastMove = lastMoveResult.rows[0];
+        if (!lastMove || !lastMove.player_id || String(lastMove.player_id) === String(userId)) {
+          throw new Error("آخرین حرکت حریف برای برگشت وجود ندارد.");
+        }
+
+        const existing = takebackRequests.get(roomCode);
+        if (existing && existing.expiresAt > Date.now()) {
+          throw new Error("درخواست برگشت دیگری در حال بررسی است.");
+        }
+
+        const pending = {
+          requestedBy: String(userId),
+          gameId: String(game.id),
+          lastMoveId: String(lastMove.id),
+          expiresAt: Date.now() + 30000
+        };
+        takebackRequests.set(roomCode, pending);
+
+        const sockets = await io.in(getGameRoom(roomCode)).fetchSockets();
+        for (const target of sockets) {
+          if (String(target.data?.userId) === String(lastMove.player_id)) {
+            target.emit("game:takeback-requested", { roomCode, expiresInSeconds: 30 });
+          }
+        }
+        return reply(callback, { success: true, expiresInSeconds: 30 });
+      } catch (error) {
+        return reply(callback, { success: false, message: error.message || "ارسال درخواست برگشت ناموفق بود." });
+      }
+    });
+
+    socket.on("game:respond-takeback", async (payload = {}, callback) => {
+      let roomCode;
+      try {
+        roomCode = normalizeCode(payload.roomCode);
+        const pending = takebackRequests.get(roomCode);
+        if (!pending || pending.expiresAt <= Date.now()) {
+          takebackRequests.delete(roomCode);
+          throw new Error("درخواست برگشت منقضی شده یا وجود ندارد.");
+        }
+        if (String(pending.requestedBy) === String(userId)) {
+          throw new Error("نمی‌توانی به درخواست خودت پاسخ بدهی.");
+        }
+
+        if (payload.accept !== true) {
+          takebackRequests.delete(roomCode);
+          const sockets = await io.in(getGameRoom(roomCode)).fetchSockets();
+          for (const target of sockets) {
+            if (String(target.data?.userId) === pending.requestedBy) {
+              target.emit("game:takeback-declined", { roomCode });
+            }
+          }
+          return reply(callback, { success: true, accepted: false });
+        }
+
+        let client;
+        try {
+          client = await pool.connect();
+          await client.query("BEGIN");
+
+          const roomResult = await client.query(
+            `SELECT * FROM rooms WHERE room_code = $1 FOR UPDATE`,
+            [roomCode]
+          );
+          const room = roomResult.rows[0];
+          if (!room || room.status !== "playing" || !getPlayerColor(room, userId)) {
+            throw new Error("این بازی دیگر فعال نیست.");
+          }
+
+          const gameResult = await client.query(
+            `SELECT * FROM games WHERE room_id = $1 AND status = 'playing'
+             ORDER BY started_at DESC LIMIT 1 FOR UPDATE`,
+            [room.id]
+          );
+          const game = gameResult.rows[0];
+          if (!game || String(game.id) !== pending.gameId) {
+            throw new Error("وضعیت بازی پس از درخواست تغییر کرده است.");
+          }
+
+          const moveResult = await client.query(
+            `SELECT id, player_id FROM game_moves WHERE game_id = $1
+             ORDER BY move_number DESC, id DESC LIMIT 1 FOR UPDATE`,
+            [game.id]
+          );
+          const lastMove = moveResult.rows[0];
+          if (
+            !lastMove ||
+            String(lastMove.id) !== pending.lastMoveId ||
+            String(lastMove.player_id) !== pending.requestedBy
+          ) {
+            throw new Error("آخرین حرکت دیگر قابل برگشت نیست.");
+          }
+
+          const chess = loadGame(game.fen, game.pgn);
+          if (!chess.undo()) throw new Error("امکان برگشت حرکت وجود ندارد.");
+          const gameState = getGameState(chess);
+
+          await client.query(
+            `UPDATE games SET fen = $1, pgn = $2, turn = $3, last_move_at = NOW()
+             WHERE id = $4 AND status = 'playing'`,
+            [gameState.fen, gameState.pgn, chess.turn(), game.id]
+          );
+          await client.query("DELETE FROM game_moves WHERE id = $1", [lastMove.id]);
+          await client.query("COMMIT");
+          takebackRequests.delete(roomCode);
+
+          const refreshed = await pool.query("SELECT * FROM games WHERE id = $1", [game.id]);
+          gameState.clock = getClockSnapshot(refreshed.rows[0]);
+          io.to(getGameRoom(roomCode)).emit("game:updated", {
+            move: null, game: gameState, outcome: null, takeback: true
+          });
+          return reply(callback, { success: true, accepted: true });
+        } catch (error) {
+          if (client) await client.query("ROLLBACK").catch(() => {});
+          throw error;
+        } finally {
+          client?.release();
+        }
+      } catch (error) {
+        if (roomCode) takebackRequests.delete(roomCode);
+        return reply(callback, { success: false, message: error.message || "برگشت حرکت انجام نشد." });
       }
     });
 
@@ -1165,6 +1388,7 @@ function registerGameSocket(io) {
         );
 
         drawOffers.delete(roomCode);
+        takebackRequests.delete(roomCode);
 
         io.to(getGameRoom(roomCode)).emit(
           "game:finished",
