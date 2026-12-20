@@ -348,16 +348,21 @@
       }
 
       .ag-board {
-        width: 100%;
-        max-width: 620px;
+        width: min(100%, 720px);
+        max-width: 720px;
         aspect-ratio: 1;
-        margin: 10px auto;
+        margin: 14px auto;
         display: grid;
-        grid-template-columns: repeat(8, 1fr);
-        border: 5px solid #34274f;
-        border-radius: 9px;
+        grid-template-columns: repeat(8, minmax(0, 1fr));
+        border: 6px solid #202938;
+        border-radius: 12px;
         overflow: hidden;
         direction: ltr;
+        background: #202938;
+        box-shadow:
+          0 18px 38px rgba(0, 0, 0, 0.42),
+          0 5px 14px rgba(0, 0, 0, 0.28),
+          inset 0 0 0 1px rgba(255, 255, 255, 0.18);
       }
 
       .ag-square {
@@ -369,23 +374,40 @@
         padding: 0;
         min-width: 0;
         aspect-ratio: 1;
-        font-family: "DejaVu Sans", sans-serif;
-        font-size: clamp(20px, 5vw, 48px);
+        font-family: "DejaVu Sans", "Segoe UI Symbol", serif;
+        font-size: clamp(25px, 5.7vw, 58px);
         line-height: 1;
-        color: #171327;
-        transition: filter 0.12s;
+        transition: filter 0.12s, background-color 0.12s;
+        -webkit-tap-highlight-color: transparent;
       }
 
       .ag-square:hover {
-        filter: brightness(1.12);
+        filter: brightness(1.09);
       }
 
       .ag-light {
-        background: #e6d9f4;
+        background: #f1f5f9;
       }
 
       .ag-dark {
-        background: #8065ae;
+        background: #64748b;
+      }
+
+      .ag-piece-white {
+        color: #ffffff;
+        -webkit-text-stroke: 1.15px #273449;
+        text-shadow:
+          0 2px 0 #64748b,
+          0 4px 5px rgba(15, 23, 42, 0.72),
+          0 0 2px #0f172a;
+      }
+
+      .ag-piece-black {
+        color: #111827;
+        -webkit-text-stroke: 1px #f8fafc;
+        text-shadow:
+          0 2px 0 rgba(255, 255, 255, 0.55),
+          0 4px 5px rgba(15, 23, 42, 0.55);
       }
 
       .ag-square.ag-selected {
@@ -687,6 +709,13 @@
 
           const key = color + piece.toLowerCase();
           button.textContent = PIECES[key] || "";
+          button.classList.add(
+            color === "w" ? "ag-piece-white" : "ag-piece-black"
+          );
+          button.setAttribute(
+            "aria-label",
+            square + (color === "w" ? " مهره سفید" : " مهره سیاه")
+          );
         }
 
         if (selectedSquare === square) {
