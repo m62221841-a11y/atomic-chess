@@ -442,7 +442,7 @@ async function finishGame(roomId, result) {
       throw new Error("بازی فعالی پیدا نشد.");
     }
 
-    const chess = loadGame(game.fen);
+    const chess = loadGame(game.fen, game.pgn);
     const finalState = getGameState(chess);
 
     const ratings = await completeGame(
@@ -662,7 +662,7 @@ function registerGameSocket(io) {
           throw error;
         }
 
-        const chess = loadGame(gameRow.fen);
+        const chess = loadGame(gameRow.fen, gameRow.pgn);
         const initialState = getGameState(chess);
         initialState.clock = getClockSnapshot(gameRow);
 
@@ -711,7 +711,7 @@ function registerGameSocket(io) {
         }
 
         const result = await pool.query(
-          `SELECT fen
+          `SELECT fen, pgn
            FROM games
            WHERE room_id = $1
              AND status = 'playing'
@@ -724,7 +724,7 @@ function registerGameSocket(io) {
           throw new Error("بازی فعالی پیدا نشد.");
         }
 
-        const chess = loadGame(result.rows[0].fen);
+        const chess = loadGame(result.rows[0].fen, result.rows[0].pgn);
 
         if (
           (chess.turn() === "w" ? "white" : "black") !== color
@@ -801,7 +801,7 @@ function registerGameSocket(io) {
           throw new Error("بازی فعالی پیدا نشد.");
         }
 
-        const chess = loadGame(gameRow.fen);
+        const chess = loadGame(gameRow.fen, gameRow.pgn);
 
         const currentTurn =
           chess.turn() === "w" ? "white" : "black";
