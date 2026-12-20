@@ -20,6 +20,8 @@ const authRoutes = require("./src/routes/auth");
 const roomRoutes = require("./src/routes/rooms");
 const userRoutes = require("./src/routes/users");
 const tournamentRoutes = require("./src/routes/tournaments");
+const socialRoutes = require("./src/routes/social");
+const adminRoutes = require("./src/routes/admin");
 const { requireAuth } = require("./src/middleware/auth");
 
 const { registerGameSocket, checkExpiredGames } = require("./src/sockets/game");
@@ -250,6 +252,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/tournaments", tournamentRoutes);
+app.use("/api/social", socialRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Static frontend files
 app.use(express.static(path.join(__dirname, "public")));
@@ -324,6 +328,8 @@ const io = new Server(server, {
   pingTimeout: 20000,
   maxHttpBufferSize: 1e6
 });
+
+app.set("io", io);
 
 // Share sessions with Socket.IO
 io.engine.use(sessionMiddleware);
