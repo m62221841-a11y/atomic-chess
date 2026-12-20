@@ -22,6 +22,7 @@ async function loadUser(req) {
       games_drawn,
       is_verified,
       is_banned,
+      is_admin,
       created_at
      FROM users
      WHERE id = $1
@@ -59,6 +60,27 @@ async function requireAuth(req, res, next) {
   }
 }
 
+
+async function requireAdmin(req, res, next) {
+  try {
+    const user = await loadUser(req);
+    if (!user) {
+      return res.status(401).json({
+        error: "برای دسترسی ابتدا وارد حساب شوید."
+      });
+    }
+    req.user = user;
+    if (user.is_admin !== true) {
+      return res.status(403).json({
+        error: "دسترسی مدیر برای این حساب فعال نیست."
+      });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function optionalAuth(req, res, next) {
   try {
     req.user = await loadUser(req);
@@ -70,5 +92,6 @@ async function optionalAuth(req, res, next) {
 
 module.exports = {
   requireAuth,
+  requireAdmin,
   optionalAuth
 };
