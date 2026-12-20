@@ -694,6 +694,78 @@ function registerGameSocket(io) {
     });
 
     // -----------------------------
+    // Watch a public live game (read-only).
+    // Spectators join the game update channel but not the private chat channel.
+    // -----------------------------
+
+    socket.on("game:spectate", async (payload = {}, callback) => {
+      try {
+        const roomCode = normalizeCode(payload.roomCode);
+        const roomResult = await pool.query(
+          `SELECT
+             r.id,
+             r.room_code,
+             r.visibility,
+             r.status,
+             w.display_name AS white_display_name,
+             w.username AS white_username,
+             b.display_name AS black_display_name,
+             b.username AS black_username
+           FROM rooms r
+           LEFT JOIN users w ON w.id = r.white_player_id
+           LEFT JOIN users b ON b.id = r.black_player_id
+           WHERE r.room_code = $1
+           LIMIT 1`,
+          [roomCode]
+        );
+        const room = roomResult.rows[0];
+
+        if (!room || room.visibility !== "public") {
+          throw new Error("این بازی عمومی نیست یا پیدا نشد.");
+        }
+        if (room.status !== "playing") {
+          throw new Error("این اتاق در حال حاضر بازی زنده‌ای برای تماشا ندارد.");
+        }
+
+        const gameResult = await pool.query(
+          `SELECT *
+           FROM games
+           WHERE room_id = $1
+             AND status = 'playing'
+           ORDER BY started_at DESC
+           LIMIT 1`,
+          [room.id]
+        );
+        const gameRow = gameResult.rows[0];
+        if (!gameRow) {
+          throw new Error("بازی هنوز آماده تماشا نیست؛ چند لحظه دیگر دوباره تلاش کن.");
+        }
+
+        const chess = loadGame(gameRow.fen, gameRow.pgn);
+        const game = getGameState(chess);
+        game.clock = getClockSnapshot(gameRow);
+
+        await socket.join(getGameRoom(roomCode));
+
+        reply(callback, {
+          success: true,
+          role: "spectator",
+          roomCode,
+          game,
+          players: {
+            white: room.white_display_name || room.white_username || "سفید",
+            black: room.black_display_name || room.black_username || "سیاه"
+          }
+        });
+      } catch (error) {
+        reply(callback, {
+          success: false,
+          message: error.message || "ورود به حالت تماشا انجام نشد."
+        });
+      }
+    });
+
+    // -----------------------------
     // Legal moves
     // -----------------------------
 
