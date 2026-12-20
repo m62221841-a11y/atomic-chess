@@ -9,6 +9,7 @@
   const params = new URLSearchParams(window.location.search);
   const roomCode = (params.get("room") || "").trim().toUpperCase();
   const alreadyJoined = params.get("joined") === "1";
+  const isSpectator = params.get("spectate") === "1";
 
   const $ = (id) => document.getElementById(id);
 
@@ -232,7 +233,7 @@
     const inviteDisplay = $("ag-invite-url");
     if (inviteDisplay) {
       const inviteLink = new URL(
-        `/?room=${encodeURIComponent(roomCode)}`,
+        `/?room=${encodeURIComponent(roomCode)}${isSpectator ? "&spectate=1" : ""}`,
         window.location.origin
       ).toString();
       inviteDisplay.href = inviteLink;
@@ -241,6 +242,22 @@
 
     addGameStyles();
     setupPageButtons();
+
+    if (isSpectator) {
+      const copyButton = $("ag-copy-invite");
+      if (copyButton) copyButton.textContent = "کپی لینک تماشا";
+      const actions = document.querySelector(".ag-game-actions");
+      const voicePanel = document.querySelector(".ag-voice-panel");
+      const chatPanel = $("ag-chat-form")?.closest(".ag-panel");
+      const openChat = $("ag-open-chat");
+      if (actions) actions.hidden = true;
+      if (voicePanel) voicePanel.hidden = true;
+      if (chatPanel) chatPanel.hidden = true;
+      if (openChat) openChat.hidden = true;
+      if ($("ag-my-color")) $("ag-my-color").textContent = "تماشاگر";
+      const myName = $("ag-my-color")?.nextElementSibling;
+      if (myName) myName.textContent = "حالت فقط‌خواندنی";
+    }
   }
 
   // =========================================
@@ -1071,6 +1088,10 @@
   // =========================================
 
   async function selectSquare(square) {
+    if (isSpectator) {
+      showInfo("حالت تماشا فعال است؛ امکان حرکت دادن مهره‌ها وجود ندارد.");
+      return;
+    }
     if (!currentGame || isGameFinished()) return;
 
     const turn = normalizeTurn(currentGame.turn);
@@ -1264,7 +1285,12 @@
 
     const turn = normalizeTurn(state.turn);
 
-    if (state.result?.finished || state.gameOver) {
+    if (isSpectator) {
+      status.textContent = state.result?.finished || state.gameOver
+        ? "تماشای بازی پایان یافته است."
+        : "حالت تماشا فعال است؛ حرکت‌ها به‌صورت زنده نمایش داده می‌شوند.";
+      disableGameActions();
+    } else if (state.result?.finished || state.gameOver) {
       status.textContent = "بازی به پایان رسید.";
       disableGameActions();
     } else if (turn === playerColor) {
@@ -1857,6 +1883,7 @@
     socket.on("game:finished", finishGame);
 
     socket.on("game:draw-offered", async () => {
+      if (isSpectator) return;
       const accept = window.confirm(
         "حریف پیشنهاد مساوی داده است. قبول می‌کنی؟"
       );
@@ -2022,7 +2049,7 @@
       return;
     }
 
-    if (!alreadyJoined) {
+    if (!alreadyJoined && !isSpectator) {
       const status = $("ag-status");
 
       if (status) {
@@ -2049,6 +2076,28 @@
       if (joiningGame) return;
 
       joiningGame = true;
+
+      if (isSpectator) {
+        const response = await emitWithAck("game:spectate", { roomCode });
+        joiningGame = false;
+
+        if (!response.success) {
+          showError(response.message || "تماشای بازی انجام نشد.");
+          return;
+        }
+
+        playerColor = null;
+        if ($("ag-opponent-color")) $("ag-opponent-color").textContent = "بازیکن سفید";
+        if ($("ag-opponent-name")) $("ag-opponent-name").textContent = response.players?.white || "سفید";
+        if ($("ag-my-color")) $("ag-my-color").textContent = "بازیکن سیاه";
+        const blackName = $("ag-my-color")?.nextElementSibling;
+        if (blackName) blackName.textContent = response.players?.black || "سیاه";
+
+        updateGame(response.game);
+        showInfo("به‌صورت تماشاگر به بازی عمومی متصل شدی.");
+        return;
+      }
+
       const joined = await joinGame();
       joiningGame = false;
 
@@ -2105,7 +2154,7 @@
 
   // فقط وقتی کاربر واقعاً وارد اتاق بازی شده،
   // صفحه بازی ساخته و اتصال برقرار می‌شود.
-  if (roomCode && alreadyJoined) {
+  if (roomCode && (alreadyJoined || isSpectator)) {
     createScreen();
     startGame();
   }
