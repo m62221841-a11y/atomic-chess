@@ -19,11 +19,11 @@ function createRoomCode() {
   return crypto.randomBytes(4).toString("hex").toUpperCase();
 }
 
-function getRoomLink(code) {
-  const baseUrl = (process.env.APP_URL || "").replace(/\/+$/, "");
-  return baseUrl
-    ? `${baseUrl}/?room=${code}`
-    : `/?room=${code}`;
+function getRoomLink(code, req) {
+  const configuredBase = String(process.env.APP_URL || "").trim();
+  const requestBase = `${req.protocol}://${req.get("host")}`;
+  const baseUrl = (configuredBase || requestBase).replace(/\/+$/, "");
+  return `${baseUrl}/?room=${encodeURIComponent(code)}`;
 }
 
 function sameId(first, second) {
@@ -84,7 +84,7 @@ router.post("/", async (req, res, next) => {
     return res.status(201).json({
       message: "اتاق با موفقیت ساخته شد.",
       room,
-      inviteLink: getRoomLink(room.room_code)
+      inviteLink: getRoomLink(room.room_code, req)
     });
   } catch (error) {
     next(error);
@@ -234,7 +234,7 @@ router.post("/:code/join", async (req, res, next) => {
       message: "با موفقیت وارد اتاق شدید.",
       room: updatedResult.rows[0],
       color,
-      inviteLink: getRoomLink(code)
+      inviteLink: getRoomLink(code, req)
     });
   } catch (error) {
     if (client) {
