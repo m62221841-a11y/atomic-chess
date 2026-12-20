@@ -296,11 +296,18 @@
                 maxlength="300" placeholder="قوانین یا توضیح کوتاه">
             </div>
             <div>
+              <label for="tournament-format">نوع مسابقه</label>
+              <select id="tournament-format" name="format">
+                <option value="round_robin" selected>دوره‌ای — همه با همه</option>
+                <option value="knockout">حذفی — برنده به دور بعد</option>
+              </select>
+            </div>
+            <div>
               <label for="tournament-capacity">ظرفیت بازیکن</label>
               <select id="tournament-capacity" name="maxPlayers">
                 <option value="4">۴ بازیکن</option>
-                <option value="6">۶ بازیکن</option>
                 <option value="8" selected>۸ بازیکن</option>
+                <option value="4">۴ بازیکن</option>
                 <option value="10">۱۰ بازیکن</option>
                 <option value="12">۱۲ بازیکن</option>
               </select>
