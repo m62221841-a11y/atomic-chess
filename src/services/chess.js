@@ -5,9 +5,21 @@ function createGame() {
   return new Chess();
 }
 
-function loadGame(fen) {
+function loadGame(fen, pgn = null) {
   if (!fen || typeof fen !== "string") {
     throw new Error("وضعیت بازی معتبر نیست.");
+  }
+
+  // A FEN stores the current position, not the repetition history.
+  // Replay saved PGN so threefold-repetition draws remain detectable.
+  if (typeof pgn === "string" && pgn.trim()) {
+    try {
+      const game = new Chess();
+      game.loadPgn(pgn);
+      if (game.fen() === fen) return game;
+    } catch {
+      // Fall back for legacy rows with unavailable or invalid PGN.
+    }
   }
 
   try {
