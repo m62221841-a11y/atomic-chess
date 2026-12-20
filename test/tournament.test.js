@@ -4,7 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
-  createRoundRobinSchedule
+  createRoundRobinSchedule,
+  createKnockoutSchedule
 } = require("../src/services/tournament");
 
 test("creates every pairing exactly once for an even field", () => {
@@ -64,4 +65,25 @@ test("balances White and Black assignments across the whole league", () => {
       );
     }
   }
+});
+
+
+test("creates a first knockout round for supported bracket sizes", () => {
+  for (const count of [2, 4, 8]) {
+    const ids = Array.from({ length: count }, (_, index) => String(index + 1));
+    const rounds = createKnockoutSchedule(ids);
+    assert.equal(rounds.length, 1);
+    assert.equal(rounds[0].length, count / 2);
+    const participants = rounds[0].flatMap((match) => [
+      match.whitePlayerId,
+      match.blackPlayerId
+    ]);
+    assert.deepEqual(participants.slice().sort(), ids.slice().sort());
+  }
+});
+
+test("rejects unsupported knockout sizes and duplicate IDs", () => {
+  assert.throws(() => createKnockoutSchedule(["1"]), RangeError);
+  assert.throws(() => createKnockoutSchedule(["1", "2", "3"]), RangeError);
+  assert.throws(() => createKnockoutSchedule(["1", "1"]), TypeError);
 });
