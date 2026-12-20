@@ -28,6 +28,10 @@ function createRoundRobinSchedule(playerIds) {
   }
 
   const rounds = [];
+  // Positive balance means a player has played more games as White.
+  // Choose each pairing's colors to keep every player's overall balance
+  // within one game instead of repeatedly giving the same players one color.
+  const colorBalance = new Map(players.map((id) => [id, 0]));
 
   for (let roundNumber = 0; roundNumber < rotation.length - 1; roundNumber++) {
     const matches = [];
@@ -40,11 +44,18 @@ function createRoundRobinSchedule(playerIds) {
         continue;
       }
 
-      const swapColors = (roundNumber + index) % 2 === 1;
-      matches.push({
-        whitePlayerId: swapColors ? second : first,
-        blackPlayerId: swapColors ? first : second
-      });
+      const firstBalance = colorBalance.get(first);
+      const secondBalance = colorBalance.get(second);
+      const firstIsWhite = firstBalance === secondBalance
+        ? (roundNumber + index) % 2 === 0
+        : firstBalance < secondBalance;
+
+      const whitePlayerId = firstIsWhite ? first : second;
+      const blackPlayerId = firstIsWhite ? second : first;
+
+      matches.push({ whitePlayerId, blackPlayerId });
+      colorBalance.set(whitePlayerId, colorBalance.get(whitePlayerId) + 1);
+      colorBalance.set(blackPlayerId, colorBalance.get(blackPlayerId) - 1);
     }
 
     rounds.push(matches);
