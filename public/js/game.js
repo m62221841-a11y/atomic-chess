@@ -254,7 +254,45 @@
       .ag-game-screen {
         padding: 25px 0 50px;
         direction: rtl;
+        --ag-navy: #071629;
+        --ag-navy-2: #0c2038;
+        --ag-panel: #10243d;
+        --ag-gold: #d7ad48;
+        --ag-gold-soft: #f0cf79;
+        --ag-muted: #a8b5c8;
+        color: #f5f7fb;
       }
+      .ag-game-screen .ag-game-header,
+      .ag-game-screen .ag-board-panel,
+      .ag-game-screen .ag-panel {
+        background: linear-gradient(145deg, #10243d, #09182b);
+        border: 1px solid rgba(215,173,72,.25);
+        border-radius: 18px;
+        box-shadow: 0 16px 38px rgba(0,0,0,.24), inset 0 1px rgba(255,255,255,.035);
+      }
+      .ag-game-screen .ag-game-header { padding: 18px 22px; }
+      .ag-game-screen .ag-game-header h1 { color: var(--ag-gold-soft); letter-spacing: -.3px; }
+      .ag-game-screen .ag-game-header strong { color: var(--ag-gold-soft); }
+      .ag-game-screen .ag-panel h3 { color: #f4d78e; border-bottom: 1px solid rgba(215,173,72,.18); padding-bottom: 10px; }
+      .ag-game-screen .button-primary { background: linear-gradient(135deg,#d9b24f,#a87920); color:#101827; border-color:#e4c36e; }
+      .ag-game-screen .button-outline { border-color: rgba(215,173,72,.42); color:#f1d58f; background:rgba(215,173,72,.06); }
+      .ag-game-screen .ag-status { background:#0b1c31; border:1px solid rgba(215,173,72,.2); color:#f1d58f; }
+      .ag-game-screen .ag-clock { background:#071629; border:1px solid rgba(215,173,72,.22); color:#fff; }
+      .ag-game-screen .ag-clock strong { color:#f4d78e; }
+      .ag-game-screen .ag-chat-list { background:rgba(3,12,24,.5); }
+      .ag-game-screen .ag-chat-message { background:#172d47; color:#f5f7fb; }
+      .ag-game-screen .ag-chat-name { color:#f0cc70; }
+      .ag-game-screen .ag-chat-form input { background:#08182b; border-color:rgba(215,173,72,.25); color:#fff; }
+      .ag-game-screen .ag-voice-panel { background:#0a1c31; border:1px solid rgba(215,173,72,.16); }
+      .ag-game-screen .ag-board { border:5px solid #14243a; border-radius:10px; box-shadow:0 18px 44px rgba(0,0,0,.45),0 0 0 1px rgba(215,173,72,.25); }
+      .ag-game-screen .ag-light { background:#e5e7eb; }
+      .ag-game-screen .ag-dark { background:#737985; }
+      .ag-game-screen .ag-square.ag-selected { background:#d7ad48; }
+      .ag-game-screen .ag-coordinate { font-weight:800; }
+      .ag-game-screen .ag-game-layout { direction:ltr; }
+      .ag-game-screen .ag-board-panel,
+      .ag-game-screen .ag-side-panel { direction:rtl; }
+      .ag-game-screen .ag-side-panel { gap:14px; }
 
       .ag-game-header {
         display: flex;
