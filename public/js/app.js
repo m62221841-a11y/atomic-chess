@@ -246,9 +246,10 @@
         throw new Error("کد اتاق از سرور دریافت نشد.");
       }
 
-      const inviteLink =
-        result.inviteLink ||
-        `${window.location.origin}/?room=${encodeURIComponent(code)}&joined=1`;
+      const inviteLink = new URL(
+        result.inviteLink || `/?room=${encodeURIComponent(code)}`,
+        window.location.origin
+      ).toString();
 
       try {
         await navigator.clipboard.writeText(inviteLink);
