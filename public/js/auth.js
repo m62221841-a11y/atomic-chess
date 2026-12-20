@@ -150,6 +150,13 @@
     setVisible($("register-button"), !user);
     setVisible($("profile-button"), Boolean(user));
 
+    setVisible($("community-nav-link"), Boolean(user));
+    setVisible($("community-sidebar-link"), Boolean(user));
+    setVisible($("notifications-nav-link"), Boolean(user));
+    setVisible($("notifications-sidebar-link"), Boolean(user));
+    setVisible($("admin-nav-link"), Boolean(user?.is_admin));
+    setVisible($("admin-sidebar-link"), Boolean(user?.is_admin));
+
     if (user) {
       if ($("header-username")) {
         $("header-username").textContent =
