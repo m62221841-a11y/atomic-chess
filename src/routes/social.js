@@ -16,8 +16,8 @@ function parseId(value) {
 
 async function notifyUser(userId, type, title, body = "", link = "#notifications") {
   await pool.query(
-    \`INSERT INTO notifications (user_id, type, title, body, link)
-     VALUES ($1, $2, $3, $4, $5)\`,
+    `INSERT INTO notifications (user_id, type, title, body, link)
+     VALUES ($1, $2, $3, $4, $5)`,
     [userId, type, title, body, link]
   );
 }
@@ -25,11 +25,11 @@ async function notifyUser(userId, type, title, body = "", link = "#notifications
 router.get("/notifications", async (req, res, next) => {
   try {
     const result = await pool.query(
-      \`SELECT id, type, title, body, link, read_at, created_at
+      `SELECT id, type, title, body, link, read_at, created_at
        FROM notifications
        WHERE user_id = $1
        ORDER BY created_at DESC, id DESC
-       LIMIT 50\`,
+       LIMIT 50`,
       [req.user.id]
     );
     const unread = await pool.query(
@@ -76,7 +76,7 @@ router.get("/friends", async (req, res, next) => {
   try {
     const [friends, incoming, outgoing] = await Promise.all([
       pool.query(
-        \`SELECT u.id, u.username, u.display_name, u.rating
+        `SELECT u.id, u.username, u.display_name, u.rating
          FROM friendships f
          JOIN users u ON u.id = CASE
            WHEN f.requester_id = $1 THEN f.addressee_id
@@ -85,27 +85,27 @@ router.get("/friends", async (req, res, next) => {
          WHERE f.status = 'accepted'
            AND (f.requester_id = $1 OR f.addressee_id = $1)
          ORDER BY u.display_name, u.username
-         LIMIT 100\`,
+         LIMIT 100`,
         [req.user.id]
       ),
       pool.query(
-        \`SELECT f.id, f.created_at, u.id AS user_id,
+        `SELECT f.id, f.created_at, u.id AS user_id,
                 u.username, u.display_name, u.rating
          FROM friendships f
          JOIN users u ON u.id = f.requester_id
          WHERE f.addressee_id = $1 AND f.status = 'pending'
          ORDER BY f.created_at DESC
-         LIMIT 50\`,
+         LIMIT 50`,
         [req.user.id]
       ),
       pool.query(
-        \`SELECT f.id, f.created_at, u.id AS user_id,
+        `SELECT f.id, f.created_at, u.id AS user_id,
                 u.username, u.display_name, u.rating
          FROM friendships f
          JOIN users u ON u.id = f.addressee_id
          WHERE f.requester_id = $1 AND f.status = 'pending'
          ORDER BY f.created_at DESC
-         LIMIT 50\`,
+         LIMIT 50`,
         [req.user.id]
       )
     ]);
@@ -143,11 +143,11 @@ router.post("/friends/request", async (req, res, next) => {
     }
 
     const existing = await client.query(
-      \`SELECT id, requester_id, addressee_id, status
+      `SELECT id, requester_id, addressee_id, status
        FROM friendships
        WHERE (requester_id = $1 AND addressee_id = $2)
           OR (requester_id = $2 AND addressee_id = $1)
-       FOR UPDATE\`,
+       FOR UPDATE`,
       [req.user.id, target.id]
     );
     const relation = existing.rows[0];
@@ -201,10 +201,10 @@ router.patch("/friends/:id/respond", async (req, res, next) => {
 
   try {
     const result = await pool.query(
-      \`UPDATE friendships
+      `UPDATE friendships
        SET status = 'accepted'
        WHERE id = $1 AND addressee_id = $2 AND status = 'pending'
-       RETURNING requester_id\`,
+       RETURNING requester_id`,
       [id, req.user.id]
     );
     if (!result.rows[0]) {
@@ -243,16 +243,16 @@ router.post("/reports", async (req, res, next) => {
     }
 
     const created = await pool.query(
-      \`INSERT INTO user_reports (reporter_id, reported_user_id, reason, details)
+      `INSERT INTO user_reports (reporter_id, reported_user_id, reason, details)
        VALUES ($1, $2, $3, $4)
-       RETURNING id\`,
+       RETURNING id`,
       [req.user.id, target.rows[0].id, reason, details || null]
     );
     await pool.query(
-      \`INSERT INTO notifications (user_id, type, title, body, link)
+      `INSERT INTO notifications (user_id, type, title, body, link)
        SELECT id, 'moderation_report', 'گزارش جدید برای بررسی', $1, '#admin'
-       FROM users WHERE is_admin = TRUE AND is_banned = FALSE\`,
-      [\`گزارش شماره \${created.rows[0].id}\`]
+       FROM users WHERE is_admin = TRUE AND is_banned = FALSE`,
+      [`گزارش شماره ${created.rows[0].id}`]
     );
     return res.status(201).json({ message: "گزارش برای بررسی مدیران ثبت شد." });
   } catch (error) {
