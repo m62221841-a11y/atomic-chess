@@ -354,6 +354,7 @@
         margin: 14px auto;
         display: grid;
         grid-template-columns: repeat(8, minmax(0, 1fr));
+        grid-template-rows: repeat(8, minmax(0, 1fr));
         border: 6px solid #202938;
         border-radius: 12px;
         overflow: hidden;
@@ -384,6 +385,21 @@
       .ag-square:hover {
         filter: brightness(1.09);
       }
+
+      .ag-coordinate {
+        position: absolute;
+        z-index: 2;
+        font-size: clamp(8px, 1.3vw, 12px);
+        font-weight: 900;
+        line-height: 1;
+        pointer-events: none;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+      }
+
+      .ag-coordinate.ag-rank { top: 3px; left: 4px; }
+      .ag-coordinate.ag-file { right: 4px; bottom: 3px; }
+      .ag-light .ag-coordinate { color: #334155; }
+      .ag-dark .ag-coordinate { color: #f8fafc; }
 
       .ag-light {
         background: #f1f5f9;
@@ -787,6 +803,22 @@
             "aria-label",
             square + (color === "w" ? " مهره سفید" : " مهره سیاه")
           );
+        }
+
+        if (displayCol === 0) {
+          const rankLabel = document.createElement("span");
+          rankLabel.className = "ag-coordinate ag-rank";
+          rankLabel.textContent = square[1];
+          rankLabel.setAttribute("aria-hidden", "true");
+          button.appendChild(rankLabel);
+        }
+
+        if (displayRow === 7) {
+          const fileLabel = document.createElement("span");
+          fileLabel.className = "ag-coordinate ag-file";
+          fileLabel.textContent = square[0];
+          fileLabel.setAttribute("aria-hidden", "true");
+          button.appendChild(fileLabel);
         }
 
         if (selectedSquare === square) {
