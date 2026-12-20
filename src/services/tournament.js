@@ -67,6 +67,35 @@ function createRoundRobinSchedule(playerIds) {
   return rounds;
 }
 
+/**
+ * Knockout brackets currently support 2, 4 or 8 entrants. The schedule
+ * contains only the opening round; later rounds are created transactionally
+ * after all matches in the preceding round have a winner.
+ */
+function createKnockoutSchedule(playerIds) {
+  if (!Array.isArray(playerIds)) {
+    throw new TypeError("playerIds must be an array.");
+  }
+  const players = playerIds.map((id) => String(id));
+  if (
+    players.some((id) => !id || id === "null" || id === "undefined") ||
+    new Set(players).size !== players.length
+  ) {
+    throw new TypeError("Player IDs must be unique and non-empty.");
+  }
+  if (![2, 4, 8].includes(players.length)) {
+    throw new RangeError("Knockout tournaments require 2, 4 or 8 players.");
+  }
+  const matches = [];
+  for (let index = 0; index < players.length; index += 2) {
+    const whitePlayerId = index % 4 === 0 ? players[index] : players[index + 1];
+    const blackPlayerId = index % 4 === 0 ? players[index + 1] : players[index];
+    matches.push({ whitePlayerId, blackPlayerId });
+  }
+  return [matches];
+}
+
 module.exports = {
-  createRoundRobinSchedule
+  createRoundRobinSchedule,
+  createKnockoutSchedule
 };
