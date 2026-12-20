@@ -921,6 +921,43 @@
         border: 1px solid rgba(207,170,91,.2);
         border-radius: 15px;
       }
+      /* Calm, Lichess-inspired board and flat, readable chess symbols. */
+      .ag-game-screen .ag-board {
+        border: 5px solid #303b36;
+        border-radius: 5px;
+        box-shadow: 0 8px 24px rgba(0,0,0,.22);
+      }
+      .ag-game-screen .ag-light { background: #eeeed2; }
+      .ag-game-screen .ag-dark { background: #769656; }
+      .ag-game-screen .ag-square {
+        font-family: "Noto Sans Symbols 2", "DejaVu Sans", "Segoe UI Symbol", serif;
+        font-size: clamp(29px, 5.9vw, 62px);
+        font-weight: 400;
+        line-height: 1;
+        text-shadow: none;
+        -webkit-text-stroke: 0;
+      }
+      .ag-game-screen .ag-piece-white {
+        color: #fffdf5;
+        -webkit-text-stroke: 0;
+        text-shadow: 0 1px 1px rgba(0,0,0,.52);
+      }
+      .ag-game-screen .ag-piece-black {
+        color: #252a2a;
+        -webkit-text-stroke: 0;
+        text-shadow: 0 1px 1px rgba(255,255,255,.2);
+      }
+      .ag-game-screen .ag-square.ag-selected {
+        background: #f6f669;
+      }
+      .ag-game-screen .ag-square.ag-last {
+        background-image: linear-gradient(rgba(246,246,105,.48),rgba(246,246,105,.48));
+      }
+      .ag-game-screen .ag-coordinate {
+        font-family: "Vazirmatn", sans-serif;
+        font-weight: 700;
+        text-shadow: none;
+      }
       @media (max-width: 900px) {
         body.ag-room-active .app-shell { width: min(100% - 20px, 760px); }
         .ag-game-screen .ag-game-layout { grid-template-columns: 1fr; }
