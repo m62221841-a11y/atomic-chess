@@ -135,6 +135,9 @@ function registerChatSocket(io) {
           );
         }
 
+        // Join only after participant access has been verified.
+        await socket.join(getChatRoom(roomCode));
+
         const result = await pool.query(
           `SELECT
              c.id,
@@ -200,6 +203,9 @@ function registerChatSocket(io) {
         if (!room) {
           throw new Error("شما عضو این اتاق نیستید.");
         }
+
+        // Ensure the sender receives live messages from this room.
+        await socket.join(getChatRoom(roomCode));
 
         checkMessageCooldown(userId);
 
