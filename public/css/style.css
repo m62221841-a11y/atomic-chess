@@ -1181,3 +1181,23 @@ select:focus-visible {
     padding: 15px;
   }
 }
+
+
+/* Keep the page behind a dialog fixed; the dialog card may scroll internally. */
+body.modal-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+body.modal-open .modal {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+body.modal-open .modal-card {
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
