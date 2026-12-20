@@ -754,15 +754,22 @@
       .ag-game-screen .ag-square.ag-last {
         background-image: linear-gradient(rgba(225,193,116,.42),rgba(225,193,116,.42));
       }
+      /* Clean, classic Staunton-like Unicode pieces: no bevels or heavy shadows. */
+      .ag-game-screen .ag-square {
+        font-family: "DejaVu Sans", "Segoe UI Symbol", serif;
+        font-size: clamp(30px, 5.2vw, 56px);
+        font-weight: 400;
+        line-height: 1;
+        text-shadow: none;
+        -webkit-text-stroke: 0;
+      }
       .ag-game-screen .ag-piece-white {
         color: #fff;
-        -webkit-text-stroke: 1.2px #4b5563;
-        text-shadow: 0 2px 0 #9ca3af, 0 5px 7px rgba(0,0,0,.65);
+        text-shadow: 0 1px 1px rgba(15, 23, 42, .38);
       }
       .ag-game-screen .ag-piece-black {
-        color: #171d28;
-        -webkit-text-stroke: 1px #d1d5db;
-        text-shadow: 0 2px 0 rgba(255,255,255,.45), 0 5px 7px rgba(0,0,0,.5);
+        color: #202630;
+        text-shadow: 0 1px 0 rgba(255,255,255,.28);
       }
       .ag-game-screen .ag-player-info {
         color: #dce2eb;
