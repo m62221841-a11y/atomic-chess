@@ -218,6 +218,43 @@
     }
   }
 
+  async function copyTextToClipboard(value) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch {
+      // Continue with the selection-based fallback for mobile and insecure contexts.
+    }
+
+    const field = document.createElement("textarea");
+    field.value = value;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.left = "0";
+    field.style.top = "0";
+    field.style.width = "2px";
+    field.style.height = "2px";
+    field.style.padding = "0";
+    field.style.border = "0";
+    field.style.opacity = "0.01";
+    document.body.appendChild(field);
+
+    let copied = false;
+    try {
+      field.focus();
+      field.select();
+      field.setSelectionRange(0, field.value.length);
+      copied = document.execCommand("copy");
+    } catch {
+      copied = false;
+    } finally {
+      field.remove();
+    }
+    return copied;
+  }
+
   async function createRoom() {
     if (!requireLogin()) return;
 
@@ -251,11 +288,7 @@
         window.location.origin
       ).toString();
 
-      try {
-        await navigator.clipboard.writeText(inviteLink);
-      } catch {
-        // کپی لینک اختیاری است.
-      }
+      await copyTextToClipboard(inviteLink);
 
       closeAllModals();
 
