@@ -173,6 +173,9 @@
           </div>
 
           <div class="ag-game-actions">
+            <button id="ag-takeback" class="button button-outline" type="button">
+              درخواست برگشت حرکت
+            </button>
             <button id="ag-draw" class="button button-outline">
               پیشنهاد مساوی
             </button>
@@ -869,6 +872,7 @@
   // =========================================
 
   function setupPageButtons() {
+    $("ag-takeback")?.addEventListener("click", requestTakeback);
     $("ag-draw")?.addEventListener("click", offerDraw);
     $("ag-resign")?.addEventListener("click", resign);
     $("ag-mic")?.addEventListener("click", toggleMicrophone);
@@ -1314,6 +1318,29 @@
   function disableGameActions() {
     if ($("ag-draw")) $("ag-draw").disabled = true;
     if ($("ag-resign")) $("ag-resign").disabled = true;
+  }
+
+  // =========================================
+  // Takeback request
+  // =========================================
+
+  async function requestTakeback() {
+    if (isSpectator || isGameFinished()) return;
+    const button = $("ag-takeback");
+    if (button) button.disabled = true;
+    try {
+      const response = await emitWithAck(
+        "game:request-takeback",
+        { roomCode }
+      );
+      if (!response.success) {
+        showError(response.message || "درخواست برگشت حرکت ارسال نشد.");
+        return;
+      }
+      showInfo("درخواست برگشت برای حریف فرستاده شد؛ ۳۰ ثانیه فرصت پاسخ دارد.");
+    } finally {
+      if (button && !isGameFinished()) button.disabled = false;
+    }
   }
 
   // =========================================
@@ -1881,6 +1908,24 @@
     });
 
     socket.on("game:finished", finishGame);
+
+    socket.on("game:takeback-requested", async () => {
+      if (isSpectator || isGameFinished()) return;
+      const accept = window.confirm("حریف درخواست برگشت آخرین حرکت را داده است. قبول می‌کنی؟");
+      const response = await emitWithAck("game:respond-takeback", {
+        roomCode,
+        accept
+      });
+      if (!response.success) {
+        showError(response.message || "پاسخ به درخواست برگشت ثبت نشد.");
+      } else if (response.accepted) {
+        showInfo("آخرین حرکت با توافق دو بازیکن برگشت داده شد.");
+      }
+    });
+
+    socket.on("game:takeback-declined", () => {
+      showInfo("حریف با برگشت حرکت موافقت نکرد.");
+    });
 
     socket.on("game:draw-offered", async () => {
       if (isSpectator) return;
