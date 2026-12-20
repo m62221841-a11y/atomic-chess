@@ -14,8 +14,8 @@ function parseId(value) {
   return /^\d{1,18}$/.test(id) ? id : null;
 }
 
-async function notifyUser(userId, type, title, body = "", link = "#notifications") {
-  await pool.query(
+async function notifyUser(queryable, userId, type, title, body = "", link = "#notifications") {
+  await queryable.query(
     `INSERT INTO notifications (user_id, type, title, body, link)
      VALUES ($1, $2, $3, $4, $5)`,
     [userId, type, title, body, link]
@@ -142,6 +142,18 @@ router.post("/friends/request", async (req, res, next) => {
       return res.status(400).json({ error: "نمی‌توانی خودت را به فهرست دوستان اضافه کنی." });
     }
 
+    // Lock the unordered pair so reciprocal concurrent requests cannot
+    // create two rows in opposite directions.
+    await client.query(
+      `SELECT pg_advisory_xact_lock(
+         hashtextextended(
+           LEAST($1::text, $2::text) || ':' || GREATEST($1::text, $2::text),
+           0
+         )
+       )`,
+      [req.user.id, target.id]
+    );
+
     const existing = await client.query(
       `SELECT id, requester_id, addressee_id, status
        FROM friendships
@@ -166,8 +178,8 @@ router.post("/friends/request", async (req, res, next) => {
         "UPDATE friendships SET status = 'accepted' WHERE id = $1",
         [relation.id]
       );
+      await notifyUser(client, target.id, "friend_accepted", "درخواست دوستی پذیرفته شد", req.user.display_name || req.user.username, "#community");
       await client.query("COMMIT");
-      await notifyUser(target.id, "friend_accepted", "درخواست دوستی پذیرفته شد", req.user.display_name || req.user.username, "#community");
       return res.json({ message: "درخواست دوستی متقابل پذیرفته شد." });
     }
 
@@ -180,8 +192,8 @@ router.post("/friends/request", async (req, res, next) => {
       "INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, 'pending')",
       [req.user.id, target.id]
     );
+    await notifyUser(client, target.id, "friend_request", "درخواست دوستی جدید", req.user.display_name || req.user.username, "#community");
     await client.query("COMMIT");
-    await notifyUser(target.id, "friend_request", "درخواست دوستی جدید", req.user.display_name || req.user.username, "#community");
     return res.status(201).json({ message: "درخواست دوستی ارسال شد." });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
@@ -220,16 +232,16 @@ router.patch("/friends/:id/respond", async (req, res, next) => {
         "UPDATE friendships SET status = 'accepted' WHERE id = $1",
         [id]
       );
+      await notifyUser(client, request.requester_id, "friend_accepted", "درخواست دوستی پذیرفته شد", req.user.display_name || req.user.username, "#community");
     } else {
       await client.query("DELETE FROM friendships WHERE id = $1", [id]);
+      await notifyUser(client, request.requester_id, "friend_declined", "درخواست دوستی پذیرفته نشد", "", "#community");
     }
     await client.query("COMMIT");
 
     if (accept) {
-      await notifyUser(request.requester_id, "friend_accepted", "درخواست دوستی پذیرفته شد", req.user.display_name || req.user.username, "#community");
       return res.json({ message: "درخواست دوستی پذیرفته شد." });
     }
-    await notifyUser(request.requester_id, "friend_declined", "درخواست دوستی پذیرفته نشد", "", "#community");
     return res.json({ message: "درخواست رد شد." });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
