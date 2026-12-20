@@ -142,7 +142,7 @@
         <div class="ag-header-actions">
           <button id="ag-copy-invite" class="button button-primary" type="button">کپی لینک دعوت</button>
           <button id="ag-open-chat" class="button button-outline" type="button">چت</button>
-          <a href="/" class="button button-outline">بازگشت به خانه</a>
+          <button id="ag-leave-room" class="button button-outline" type="button">خروج از اتاق و بازگشت</button>
         </div>
       </div>
 
@@ -624,6 +624,14 @@
 
     $("ag-chat-form")?.addEventListener("submit", sendChat);
     $("ag-copy-invite")?.addEventListener("click", copyInviteLink);
+    $("ag-leave-room")?.addEventListener("click", async () => {
+      roomCheckStopped = true;
+      if (roomCheckTimer) clearTimeout(roomCheckTimer);
+      if (voiceJoined || localStream) await leaveVoice();
+      if (socket?.connected) socket.disconnect();
+      window.location.assign("/");
+    });
+
     $("ag-open-chat")?.addEventListener("click", () => {
       $("ag-chat-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
       $("ag-chat-input")?.focus({ preventScroll: true });
