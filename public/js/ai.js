@@ -230,6 +230,10 @@
     }
 
     createScreen();
+    const pageDifficulty = $("ai-difficulty")?.value;
+    if (["easy", "medium", "hard"].includes(pageDifficulty)) {
+      $("atomic-ai-level").value = pageDifficulty;
+    }
     startNewGame();
   }
 
