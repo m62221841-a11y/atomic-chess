@@ -8,7 +8,7 @@
 
   function notify(message, type = "info") {
     if (typeof window.showToast === "function") window.showToast(message, type);
-    else console.log(\`[\${type}] \${message}\`);
+    else console.log(`[${type}] ${message}`);
   }
 
   async function request(url, options = {}) {
@@ -44,7 +44,7 @@
     const name = document.createElement("strong");
     name.textContent = user.display_name || user.username || "بازیکن";
     const meta = document.createElement("span");
-    meta.textContent = \`@\${user.username || ""} · \${user.rating ?? 1200} امتیاز\`;
+    meta.textContent = `@${user.username || ""} · ${user.rating ?? 1200} امتیاز`;
     const actionBox = document.createElement("div");
     actionBox.className = "social-item-actions";
     for (const action of actions) actionBox.appendChild(action);
@@ -62,7 +62,7 @@
     }
     empty(container, "در حال جست‌وجو...");
     try {
-      const data = await request(\`/api/users/search?q=\${encodeURIComponent(query)}\`);
+      const data = await request(`/api/users/search?q=${encodeURIComponent(query)}`);
       container.replaceChildren();
       if (!data.users?.length) {
         empty(container, "بازیکنی با این مشخصات پیدا نشد.");
@@ -71,7 +71,7 @@
       for (const user of data.users) {
         const add = makeButton("افزودن دوست", "button button-primary", async () => {
           try {
-            const result = await request(\`\${API}/friends/request\`, {
+            const result = await request(`${API}/friends/request`, {
               method: "POST",
               body: { username: user.username }
             });
@@ -86,7 +86,7 @@
           if (reason === null) return;
           const details = window.prompt("توضیحات تکمیلی (اختیاری):") || "";
           try {
-            const result = await request(\`\${API}/reports\`, {
+            const result = await request(`${API}/reports`, {
               method: "POST",
               body: { username: user.username, reason, details }
             });
@@ -105,7 +105,7 @@
   async function loadFriends() {
     if (!state.user) return;
     try {
-      const data = await request(\`\${API}/friends\`);
+      const data = await request(`${API}/friends`);
       const friends = $("friends-list");
       const incoming = $("friend-incoming-list");
       const outgoing = $("friend-outgoing-list");
@@ -140,7 +140,7 @@
 
   async function respondFriend(id, accept) {
     try {
-      const result = await request(\`\${API}/friends/\${encodeURIComponent(id)}/respond\`, {
+      const result = await request(`${API}/friends/${encodeURIComponent(id)}/respond`, {
         method: "PATCH",
         body: { accept }
       });
@@ -156,9 +156,9 @@
     if (!state.user) return;
     const container = $("notifications-list");
     try {
-      const data = await request(\`\${API}/notifications\`);
+      const data = await request(`${API}/notifications`);
       const count = $("notifications-count");
-      if (count) count.textContent = data.unreadCount ? \`(\${data.unreadCount})\` : "";
+      if (count) count.textContent = data.unreadCount ? `(${data.unreadCount})` : "";
       container?.replaceChildren();
       if (!data.notifications?.length) {
         empty(container, "اعلان تازه‌ای وجود ندارد.");
@@ -166,7 +166,7 @@
       }
       for (const item of data.notifications) {
         const card = document.createElement("article");
-        card.className = \`social-item notification-item\${item.read_at ? " is-read" : " is-unread"}\`;
+        card.className = `social-item notification-item${item.read_at ? " is-read" : " is-unread"}`;
         const heading = document.createElement("strong");
         heading.textContent = item.title;
         const body = document.createElement("p");
@@ -187,7 +187,7 @@
         if (!item.read_at) {
           actions.appendChild(makeButton("علامت‌گذاری به‌عنوان خوانده‌شده", "button button-outline", async () => {
             try {
-              await request(\`\${API}/notifications/\${encodeURIComponent(item.id)}/read\`, { method: "PATCH" });
+              await request(`${API}/notifications/${encodeURIComponent(item.id)}/read`, { method: "PATCH" });
               await loadNotifications();
             } catch (error) {
               notify(error.message, "error");
@@ -204,7 +204,7 @@
 
   async function markAllRead() {
     try {
-      await request(\`\${API}/notifications/read-all\`, { method: "POST", body: {} });
+      await request(`${API}/notifications/read-all`, { method: "POST", body: {} });
       await loadNotifications();
       notify("همه اعلان‌ها خوانده شدند.", "success");
     } catch (error) {
@@ -216,8 +216,8 @@
     if (!state.user?.is_admin) return;
     try {
       const [summary, reportsData] = await Promise.all([
-        request(\`\${ADMIN}/summary\`),
-        request(\`\${ADMIN}/reports?status=\${encodeURIComponent($("admin-report-filter")?.value || "pending")}\`)
+        request(`${ADMIN}/summary`),
+        request(`${ADMIN}/reports?status=${encodeURIComponent($("admin-report-filter")?.value || "pending")}`)
       ]);
       const summaryContainer = $("admin-summary");
       summaryContainer?.replaceChildren();
@@ -249,11 +249,11 @@
         const card = document.createElement("article");
         card.className = "social-item admin-report";
         const heading = document.createElement("strong");
-        heading.textContent = \`گزارش #\${report.id} · \${report.reason}\`;
+        heading.textContent = `گزارش #${report.id} · ${report.reason}`;
         const details = document.createElement("p");
         details.textContent = report.details || "توضیحات اضافی ثبت نشده است.";
         const meta = document.createElement("span");
-        meta.textContent = \`گزارش‌دهنده: \${report.reporter_username || "حساب حذف‌شده"} · کاربر گزارش‌شده: \${report.reported_username || "ناموجود"} · وضعیت: \${report.status}\`;
+        meta.textContent = `گزارش‌دهنده: ${report.reporter_username || "حساب حذف‌شده"} · کاربر گزارش‌شده: ${report.reported_username || "ناموجود"} · وضعیت: ${report.status}`;
         const actions = document.createElement("div");
         actions.className = "social-item-actions";
         if (report.status !== "reviewing") {
@@ -283,7 +283,7 @@
 
   async function updateReport(id, status) {
     try {
-      const result = await request(\`\${ADMIN}/reports/\${encodeURIComponent(id)}\`, {
+      const result = await request(`${ADMIN}/reports/${encodeURIComponent(id)}`, {
         method: "PATCH",
         body: { status }
       });
@@ -302,7 +302,7 @@
     );
     if (!confirmed) return;
     try {
-      const result = await request(\`\${ADMIN}/users/\${encodeURIComponent(id)}/ban\`, {
+      const result = await request(`${ADMIN}/users/${encodeURIComponent(id)}/ban`, {
         method: "PATCH",
         body: { banned }
       });
