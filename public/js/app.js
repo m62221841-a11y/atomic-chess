@@ -540,6 +540,9 @@
       }
 
       window.scrollTo({ top: 0, behavior: "smooth" });
+      window.dispatchEvent(new CustomEvent("atomic:section-changed", {
+        detail: { section: target }
+      }));
     }
 
     sidebar.addEventListener("click", (event) => {
