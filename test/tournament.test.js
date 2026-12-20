@@ -42,3 +42,26 @@ test("returns no rounds when fewer than two players are registered", () => {
   assert.deepEqual(createRoundRobinSchedule([]), []);
   assert.deepEqual(createRoundRobinSchedule(["1"]), []);
 });
+
+
+test("balances White and Black assignments across the whole league", () => {
+  for (let playerCount = 2; playerCount <= 12; playerCount++) {
+    const ids = Array.from({ length: playerCount }, (_, index) => String(index + 1));
+    const rounds = createRoundRobinSchedule(ids);
+    const balance = new Map(ids.map((id) => [id, { white: 0, black: 0 }]));
+
+    for (const round of rounds) {
+      for (const match of round) {
+        balance.get(match.whitePlayerId).white++;
+        balance.get(match.blackPlayerId).black++;
+      }
+    }
+
+    for (const player of balance.values()) {
+      assert.ok(
+        Math.abs(player.white - player.black) <= 1,
+        `Expected color balance within one game for ${playerCount} players: ${JSON.stringify(player)}`
+      );
+    }
+  }
+});
