@@ -530,7 +530,7 @@
       showSection(button.dataset.section);
     });
 
-    $$(".main-nav .nav-link").forEach((link) => {
+    $(".main-nav .nav-link").forEach((link) => {
       link.addEventListener("click", (event) => {
         const target = link.getAttribute("href")?.slice(1);
         if (!target) return;
@@ -538,6 +538,10 @@
         showSection(target);
       });
     });
+
+    // Start on the home view instead of rendering every section as one
+    // long page before the visitor touches the navigation.
+    showSection("home");
   }
 
   function setupEvents() {
