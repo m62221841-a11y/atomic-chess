@@ -295,6 +295,11 @@
     document.documentElement.dir = language === "en" ? "ltr" : "rtl";
     document.body.classList.toggle("language-en", language === "en");
     document.body.classList.toggle("language-fa", language === "fa");
+    document.title = language === "en" ? "Atomic Chess | Online Chess" : "Atomic Chess | شطرنج آنلاین";
+    const description = document.querySelector('meta[name="description"]');
+    if (description) description.content = language === "en"
+      ? "Atomic Chess - Play online chess with friends."
+      : "Atomic Chess - پلتفرم آنلاین بازی شطرنج با دوستان";
     if (persist) {
       try { localStorage.setItem(STORAGE_KEY, language); } catch {}
     }
