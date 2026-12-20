@@ -778,6 +778,8 @@ function registerGameSocket(io) {
              r.room_code,
              r.visibility,
              r.status,
+             r.white_player_id,
+             r.black_player_id,
              w.display_name AS white_display_name,
              w.username AS white_username,
              b.display_name AS black_display_name,
@@ -796,6 +798,12 @@ function registerGameSocket(io) {
         }
         if (room.status !== "playing") {
           throw new Error("این اتاق در حال حاضر بازی زنده‌ای برای تماشا ندارد.");
+        }
+        if (
+          String(room.white_player_id) === String(userId) ||
+          String(room.black_player_id) === String(userId)
+        ) {
+          throw new Error("شما بازیکن این مسابقه هستید و نباید از حالت تماشا استفاده کنید.");
         }
 
         const gameResult = await pool.query(
@@ -1227,6 +1235,7 @@ function registerGameSocket(io) {
           );
           await client.query("DELETE FROM game_moves WHERE id = $1", [lastMove.id]);
           await client.query("COMMIT");
+          drawOffers.delete(roomCode);
           takebackRequests.delete(roomCode);
 
           const refreshed = await pool.query("SELECT * FROM games WHERE id = $1", [game.id]);
