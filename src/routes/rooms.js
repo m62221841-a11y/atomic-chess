@@ -91,24 +91,45 @@ router.post("/", async (req, res, next) => {
   }
 });
 
-// LIST PUBLIC WAITING ROOMS
+// List public waiting rooms and live games available to watch.
 router.get("/public", async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT
         r.room_code,
+        r.white_player_id,
+        r.black_player_id,
+        r.status,
         r.time_control,
         r.created_at,
         u.username AS owner_username,
         u.display_name AS owner_display_name,
-        u.rating AS owner_rating
+        u.rating AS owner_rating,
+        w.username AS white_username,
+        w.display_name AS white_display_name,
+        b.username AS black_username,
+        b.display_name AS black_display_name
        FROM rooms r
        JOIN users u ON u.id = r.owner_id
+       LEFT JOIN users w ON w.id = r.white_player_id
+       LEFT JOIN users b ON b.id = r.black_player_id
        WHERE r.visibility = 'public'
-         AND r.status = 'waiting'
-         AND r.black_player_id IS NULL
          AND r.owner_id <> $1
-       ORDER BY r.created_at DESC
+         AND (r.white_player_id IS NULL OR r.white_player_id <> $1)
+         AND (r.black_player_id IS NULL OR r.black_player_id <> $1)
+         AND (
+           (r.status = 'waiting' AND r.black_player_id IS NULL)
+           OR
+           (r.status = 'playing' AND EXISTS (
+             SELECT 1
+             FROM games g
+             WHERE g.room_id = r.id
+               AND g.status = 'playing'
+           ))
+         )
+       ORDER BY
+         CASE WHEN r.status = 'playing' THEN 0 ELSE 1 END,
+         r.created_at DESC
        LIMIT 50`,
       [req.user.id]
     );
