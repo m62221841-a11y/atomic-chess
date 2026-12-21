@@ -340,6 +340,9 @@
       .ag-game-screen .ag-light { background:#e5e7eb; }
       .ag-game-screen .ag-dark { background:#737985; }
       .ag-game-screen .ag-square.ag-selected { background:#d7ad48; }
+      .ag-game-screen .ag-square { transition:background-color .16s ease, box-shadow .16s ease; }
+      .ag-game-screen .ag-piece-image { animation:ag-piece-enter .18s ease-out; }
+      @keyframes ag-piece-enter { from { transform:scale(.82); opacity:.55; } to { transform:scale(1); opacity:1; } }
       .ag-game-screen .ag-coordinate { font-weight:800; }
       .ag-game-screen .ag-game-layout { direction:ltr; }
       .ag-game-screen .ag-board-panel,
