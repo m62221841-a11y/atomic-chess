@@ -45,7 +45,11 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       .ac-bot-square.ac-selected { background:#d7ad48; }
       .ac-bot-square.ac-last { box-shadow:inset 0 0 0 4px rgba(255,215,80,.72); }
       .ac-bot-square.ac-target:after { content:""; width:22%; height:22%; border-radius:50%; background:#166534; opacity:.55; position:absolute; }
-      .ac-bot-piece-image { display:block; width:88%; height:88%; object-fit:contain; pointer-events:none; user-select:none; -webkit-user-drag:none; }
+      .ac-bot-piece-image { display:block; width:88%; height:88%; object-fit:contain; pointer-events:none; user-select:none; -webkit-user-drag:none; animation:ac-piece-enter .18s ease-out; }
+      .ac-bot-square { transition:background-color .16s ease, box-shadow .16s ease; }
+      .ac-bot-square.ac-king-check { background:#dc2626!important; box-shadow:inset 0 0 0 4px #991b1b; animation:ac-check-pulse .7s ease-in-out infinite alternate; }
+      @keyframes ac-piece-enter { from { transform:scale(.82); opacity:.55; } to { transform:scale(1); opacity:1; } }
+      @keyframes ac-check-pulse { from { filter:brightness(1); } to { filter:brightness(1.35); } }
       .ac-bot-status { text-align:center; padding:12px; margin-top:12px; border-radius:10px; background:#0b1c31; color:#f1d58f; min-height:48px; }
       .ac-bot-side { display:flex; flex-direction:column; gap:12px; }
       .ac-bot-levels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px; }
@@ -179,6 +183,27 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     return chosen;
   }
 
+
+  function playFeedbackTone(frequency, duration) {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      const context = new AudioContextClass();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + duration);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + duration);
+      oscillator.onended = () => context.close();
+    } catch {}
+  }
+
   function finishText() {
     if (game.isCheckmate()) return game.turn() === "w" ? "کیش‌ومات شدی؛ بات برنده شد." : "آفرین! تو بات را مات کردی.";
     if (game.isStalemate()) return "مساوی؛ پات شد.";
@@ -204,6 +229,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       if (selected===square) button.classList.add("ac-selected");
       if (lastMove && (lastMove.from===square || lastMove.to===square)) button.classList.add("ac-last");
       if (targets.includes(square)) button.classList.add("ac-target");
+      if (game.isCheck() && piece && piece.type==="k" && piece.color===game.turn()) button.classList.add("ac-king-check");
       button.setAttribute("aria-label",square+(piece?" "+piece.color+" "+piece.type:""));
       if (piece) {
         const image = document.createElement("img");
@@ -219,6 +245,10 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       board.appendChild(button);
     }
     const status = finishText() || (botBusy ? "بات در حال فکر کردن است..." : game.turn()==="w" ? (game.isCheck()?"کیش! نوبت توست.":"نوبت توست؛ سفید بازی می‌کند.") : "نوبت بات است.");
+    if (game.isCheck() && !render._checkWasActive) playFeedbackTone(660, 0.16);
+    if (game.isCheckmate() && !render._mateWasActive) playFeedbackTone(330, 0.32);
+    render._checkWasActive = game.isCheck();
+    render._mateWasActive = game.isCheckmate();
     $("ac-bot-status").textContent = status;
     $("ac-bot-turn").textContent = status;
     $("ac-bot-moves").textContent = history.length ? history.join("   ") : "هنوز حرکتی انجام نشده.";
@@ -229,7 +259,18 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     if (botBusy || game.isGameOver() || game.turn()!=="w") return;
     const piece = game.get(square);
     if (selected && game.moves({verbose:true}).some(m=>m.from===selected&&m.to===square)) {
-      const move = game.move({from:selected,to:square,promotion:"q"});
+      let promotion;
+      const movingPiece = game.get(selected);
+      if (movingPiece?.type === "p" && (square[1] === "8" || square[1] === "1")) {
+        const answer = window.prompt("ارتقای سرباز: q وزیر، r رخ، b فیل، n اسب", "q");
+        if (answer === null) return;
+        promotion = answer.trim().toLowerCase();
+        if (!["q","r","b","n"].includes(promotion)) {
+          window.alert("انتخاب نامعتبر است؛ یکی از q، r، b یا n را وارد کن.");
+          return;
+        }
+      }
+      const move = game.move({from:selected,to:square,...(promotion ? {promotion} : {})});
       lastMove = {from:move.from,to:move.to};
       history.push(move.san);
       selected = null;
