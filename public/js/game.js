@@ -12,11 +12,14 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // Use real filled SVG artwork instead of font-dependent Unicode glyphs.
+  // The Cburnett set is the same classic piece family used by Lichess.
   const PIECES = {
-    wk: "♔", wq: "♕", wr: "♖", wb: "♗",
-    wn: "♘", wp: "♙", bk: "♚", bq: "♛",
-    br: "♜", bb: "♝", bn: "♞", bp: "♟"
+    wk: "wK", wq: "wQ", wr: "wR", wb: "wB",
+    wn: "wN", wp: "wP", bk: "bK", bq: "bQ",
+    br: "bR", bb: "bB", bn: "bN", bp: "bP"
   };
+  const PIECE_ASSET_BASE = "https://lichess1.org/assets/piece/cburnett/";
 
   let socket = null;
   let playerColor = null;
@@ -921,7 +924,21 @@
         border: 1px solid rgba(207,170,91,.2);
         border-radius: 15px;
       }
-      /* Calm, Lichess-inspired board and flat, readable chess symbols. */
+      /* Filled SVG pieces: crisp on phones and independent of installed fonts. */
+      .ag-game-screen .ag-square .ag-piece-image {
+        display: block;
+        width: 88%;
+        height: 88%;
+        object-fit: contain;
+        pointer-events: none;
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+      .ag-game-screen .ag-square.ag-piece-white,
+      .ag-game-screen .ag-square.ag-piece-black {
+        color: inherit;
+      }
+      /* Calm, Lichess-inspired board and flat, readable chess pieces. */
       .ag-game-screen .ag-board {
         border: 5px solid #303b36;
         border-radius: 5px;
@@ -1145,7 +1162,13 @@
             piece === piece.toUpperCase() ? "w" : "b";
 
           const key = color + piece.toLowerCase();
-          button.textContent = PIECES[key] || "";
+          const pieceImage = document.createElement("img");
+          pieceImage.className = "ag-piece-image";
+          pieceImage.src = PIECE_ASSET_BASE + (PIECES[key] || "") + ".svg";
+          pieceImage.alt = "";
+          pieceImage.draggable = false;
+          pieceImage.loading = "eager";
+          button.appendChild(pieceImage);
           button.classList.add(
             color === "w" ? "ag-piece-white" : "ag-piece-black"
           );
