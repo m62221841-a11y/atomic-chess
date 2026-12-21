@@ -987,6 +987,8 @@
       .ag-promotion-choice img { display:block; width:clamp(38px,10vw,58px); height:clamp(38px,10vw,58px); margin:0 auto 6px; }
       @keyframes ag-fade-in { from {opacity:0} to {opacity:1} }
       @keyframes ag-card-in { from {opacity:0;transform:translateY(10px) scale(.97)} to {opacity:1;transform:translateY(0) scale(1)} }
+      @keyframes ag-piece-settle { from { opacity:.65; transform:scale(.88) } to { opacity:1; transform:scale(1) } }
+      .ag-game-screen .ag-square.ag-last .ag-piece-image { animation:ag-piece-settle .2s ease-out both; }
       @media (prefers-reduced-motion: reduce) { .ag-game-screen .ag-square,.ag-game-screen .ag-square .ag-piece-image,.ag-promotion-backdrop,.ag-promotion-card { animation:none!important; transition:none!important; } }
       @media (max-width: 900px) {
         body.ag-room-active .app-shell { width: min(100% - 20px, 760px); }
@@ -1342,7 +1344,7 @@
       (to[1] === "8" || to[1] === "1");
 
     if (isPawnPromotion) {
-      const movingColor = currentGame?.turn || "w";
+      const movingColor = move.color || "w";
       promotion = await choosePromotionPiece(movingColor);
     }
 
