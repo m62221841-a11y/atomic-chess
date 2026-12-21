@@ -52,6 +52,8 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       .ac-bot-promotion-choice img { display:block; width:clamp(38px,10vw,58px); height:clamp(38px,10vw,58px); margin:0 auto 6px; }
       @keyframes ac-bot-fade { from {opacity:0} to {opacity:1} }
       @keyframes ac-bot-card { from {opacity:0;transform:translateY(10px) scale(.97)} to {opacity:1;transform:translateY(0) scale(1)} }
+      @keyframes ac-bot-piece-settle { from {opacity:.65;transform:scale(.88)} to {opacity:1;transform:scale(1)} }
+      .ac-bot-square.ac-last .ac-bot-piece-image { animation:ac-bot-piece-settle .2s ease-out both; }
       @media (prefers-reduced-motion:reduce) { .ac-bot-square,.ac-bot-piece-image,.ac-bot-promotion-backdrop,.ac-bot-promotion-card { animation:none!important;transition:none!important; } }
       .ac-bot-light { background:#e5e7eb; }.ac-bot-dark { background:#737985; }
       .ac-bot-square.ac-selected { background:#d7ad48; }
