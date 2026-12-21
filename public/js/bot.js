@@ -45,10 +45,9 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       .ac-bot-square.ac-selected { background:#d7ad48; }
       .ac-bot-square.ac-last { box-shadow:inset 0 0 0 4px rgba(255,215,80,.72); }
       .ac-bot-square.ac-target:after { content:""; width:22%; height:22%; border-radius:50%; background:#166534; opacity:.55; position:absolute; }
-      .ac-bot-piece-image { display:block; width:88%; height:88%; object-fit:contain; pointer-events:none; user-select:none; -webkit-user-drag:none; animation:ac-piece-enter .18s ease-out; }
+      .ac-bot-piece-image { display:block; width:88%; height:88%; object-fit:contain; pointer-events:none; user-select:none; -webkit-user-drag:none; }
       .ac-bot-square { transition:background-color .16s ease, box-shadow .16s ease; }
       .ac-bot-square.ac-king-check { background:#dc2626!important; box-shadow:inset 0 0 0 4px #991b1b; animation:ac-check-pulse .7s ease-in-out infinite alternate; }
-      @keyframes ac-piece-enter { from { transform:scale(.82); opacity:.55; } to { transform:scale(1); opacity:1; } }
       @keyframes ac-check-pulse { from { filter:brightness(1); } to { filter:brightness(1.35); } }
       .ac-bot-status { text-align:center; padding:12px; margin-top:12px; border-radius:10px; background:#0b1c31; color:#f1d58f; min-height:48px; }
       .ac-bot-side { display:flex; flex-direction:column; gap:12px; }
@@ -239,6 +238,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
         image.alt = "";
         image.draggable = false;
         image.loading = "eager";
+        image.decoding = "sync";
         button.appendChild(image);
       }
       button.addEventListener("click",()=>onSquare(square));
