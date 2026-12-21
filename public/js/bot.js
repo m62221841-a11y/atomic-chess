@@ -41,6 +41,20 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       .ac-bot-layout { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(230px,.7fr); gap:14px; align-items:start; }
       .ac-bot-board { width:min(100%, min(68vh,680px)); aspect-ratio:1; margin:0 auto; display:grid; grid-template-columns:repeat(8,1fr); overflow:hidden; border:5px solid #14243a; border-radius:10px; direction:ltr; }
       .ac-bot-square { position:relative; border:0; border-radius:0; padding:0; min-width:0; aspect-ratio:1; display:grid; place-items:center; }
+      .ac-bot-square { transition:filter .16s ease, background-color .16s ease; }
+      .ac-bot-piece-image { transition:transform .16s ease, filter .16s ease; }
+      .ac-bot-square:hover .ac-bot-piece-image { transform:scale(1.07); }
+      .ac-bot-promotion-backdrop { position:fixed; inset:0; z-index:10000; display:grid; place-items:center; padding:18px; background:rgba(3,10,20,.72); backdrop-filter:blur(7px); animation:ac-bot-fade .18s ease; }
+      .ac-bot-promotion-card { width:min(420px,100%); padding:22px; border:1px solid rgba(215,173,72,.4); border-radius:20px; background:linear-gradient(145deg,#142b47,#09182b); color:#f7f3e8; box-shadow:0 24px 80px rgba(0,0,0,.45); text-align:center; animation:ac-bot-card .22s ease; }
+      .ac-bot-promotion-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; margin-top:18px; }
+      .ac-bot-promotion-choice { min-width:0; padding:12px 5px; border:1px solid rgba(215,173,72,.35); border-radius:13px; background:rgba(255,255,255,.06); color:inherit; cursor:pointer; transition:transform .16s ease,background .16s ease; }
+      .ac-bot-promotion-choice:hover { transform:translateY(-3px); background:rgba(215,173,72,.18); }
+      .ac-bot-promotion-choice img { display:block; width:clamp(38px,10vw,58px); height:clamp(38px,10vw,58px); margin:0 auto 6px; }
+      @keyframes ac-bot-fade { from {opacity:0} to {opacity:1} }
+      @keyframes ac-bot-card { from {opacity:0;transform:translateY(10px) scale(.97)} to {opacity:1;transform:translateY(0) scale(1)} }
+      @keyframes ac-bot-piece-settle { from {opacity:.65;transform:scale(.88)} to {opacity:1;transform:scale(1)} }
+      .ac-bot-square.ac-last .ac-bot-piece-image { animation:ac-bot-piece-settle .2s ease-out both; }
+      @media (prefers-reduced-motion:reduce) { .ac-bot-square,.ac-bot-piece-image,.ac-bot-promotion-backdrop,.ac-bot-promotion-card { animation:none!important;transition:none!important; } }
       .ac-bot-light { background:#e5e7eb; }.ac-bot-dark { background:#737985; }
       .ac-bot-square.ac-selected { background:#d7ad48; }
       .ac-bot-square.ac-last { box-shadow:inset 0 0 0 4px rgba(255,215,80,.72); }
@@ -225,11 +239,37 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     $("ac-bot-level-label").textContent = "سطح: "+level.name;
   }
 
-  function onSquare(square) {
+  function choosePromotionPiece(color) {
+    return new Promise((resolve) => {
+      const backdrop = document.createElement("div");
+      backdrop.className = "ac-bot-promotion-backdrop";
+      backdrop.innerHTML = '<div class="ac-bot-promotion-card" role="dialog" aria-modal="true" aria-label="انتخاب مهره"><h2>سرباز ارتقا پیدا کرد!</h2><p>مهرهٔ دلخواهت را انتخاب کن</p><div class="ac-bot-promotion-options"></div></div>';
+      const options = backdrop.querySelector(".ac-bot-promotion-options");
+      const labels = { q:"وزیر", r:"رخ", b:"فیل", n:"اسب" };
+      for (const type of ["q","r","b","n"]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ac-bot-promotion-choice";
+        button.innerHTML = '<img src="' + PIECE_ASSET_BASE + color + type.toUpperCase() + '.svg" alt=""><span>' + labels[type] + '</span>';
+        button.addEventListener("click", () => { backdrop.remove(); resolve(type); });
+        options.appendChild(button);
+      }
+      document.body.appendChild(backdrop);
+      options.querySelector("button")?.focus();
+    });
+  }
+
+  async function onSquare(square) {
     if (botBusy || game.isGameOver() || game.turn()!=="w") return;
     const piece = game.get(square);
     if (selected && game.moves({verbose:true}).some(m=>m.from===selected&&m.to===square)) {
-      const move = game.move({from:selected,to:square,promotion:"q"});
+      const candidate = game.moves({verbose:true}).find(m=>m.from===selected&&m.to===square);
+      let promotion = candidate?.promotion;
+      if (candidate?.piece === "p" && (square[1] === "8" || square[1] === "1")) {
+        promotion = await choosePromotionPiece("w");
+      }
+      const move = game.move({from:selected,to:square,...(promotion ? {promotion} : {})});
+      if (!move) return;
       lastMove = {from:move.from,to:move.to};
       history.push(move.san);
       selected = null;

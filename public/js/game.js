@@ -975,6 +975,21 @@
         font-weight: 700;
         text-shadow: none;
       }
+      /* Subtle board feedback and promotion picker */
+      .ag-game-screen .ag-square { transition: background-color .16s ease, filter .16s ease; }
+      .ag-game-screen .ag-square .ag-piece-image { transition: transform .16s ease, filter .16s ease; }
+      .ag-game-screen .ag-square:hover .ag-piece-image { transform: scale(1.07); }
+      .ag-promotion-backdrop { position:fixed; inset:0; z-index:9999; display:grid; place-items:center; padding:18px; background:rgba(3,10,20,.72); backdrop-filter:blur(7px); animation:ag-fade-in .18s ease; }
+      .ag-promotion-card { width:min(420px,100%); padding:22px; border:1px solid rgba(215,173,72,.4); border-radius:20px; background:linear-gradient(145deg,#142b47,#09182b); color:#f7f3e8; box-shadow:0 24px 80px rgba(0,0,0,.45); text-align:center; animation:ag-card-in .22s ease; }
+      .ag-promotion-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; margin-top:18px; }
+      .ag-promotion-choice { min-width:0; padding:12px 5px; border:1px solid rgba(215,173,72,.35); border-radius:13px; background:rgba(255,255,255,.06); color:inherit; cursor:pointer; transition:transform .16s ease,background .16s ease; }
+      .ag-promotion-choice:hover { transform:translateY(-3px); background:rgba(215,173,72,.18); }
+      .ag-promotion-choice img { display:block; width:clamp(38px,10vw,58px); height:clamp(38px,10vw,58px); margin:0 auto 6px; }
+      @keyframes ag-fade-in { from {opacity:0} to {opacity:1} }
+      @keyframes ag-card-in { from {opacity:0;transform:translateY(10px) scale(.97)} to {opacity:1;transform:translateY(0) scale(1)} }
+      @keyframes ag-piece-settle { from { opacity:.65; transform:scale(.88) } to { opacity:1; transform:scale(1) } }
+      .ag-game-screen .ag-square.ag-last .ag-piece-image { animation:ag-piece-settle .2s ease-out both; }
+      @media (prefers-reduced-motion: reduce) { .ag-game-screen .ag-square,.ag-game-screen .ag-square .ag-piece-image,.ag-promotion-backdrop,.ag-promotion-card { animation:none!important; transition:none!important; } }
       @media (max-width: 900px) {
         body.ag-room-active .app-shell { width: min(100% - 20px, 760px); }
         .ag-game-screen .ag-game-layout { grid-template-columns: 1fr; }
@@ -1300,6 +1315,27 @@
   // Make move
   // =========================================
 
+  function choosePromotionPiece(color) {
+    return new Promise((resolve) => {
+      const backdrop = document.createElement("div");
+      backdrop.className = "ag-promotion-backdrop";
+      backdrop.innerHTML = '<div class="ag-promotion-card" role="dialog" aria-modal="true" aria-label="انتخاب مهره"><h2>سرباز ارتقا پیدا کرد!</h2><p>مهرهٔ دلخواهت را انتخاب کن</p><div class="ag-promotion-options"></div></div>';
+      const options = backdrop.querySelector(".ag-promotion-options");
+      const labels = { q:"وزیر", r:"رخ", b:"فیل", n:"اسب" };
+      for (const type of ["q","r","b","n"]) {
+        const code = color + type.toUpperCase();
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ag-promotion-choice";
+        button.innerHTML = '<img src="' + PIECE_ASSET_BASE + code + '.svg" alt=""><span>' + labels[type] + '</span>';
+        button.addEventListener("click", () => { backdrop.remove(); resolve(type); });
+        options.appendChild(button);
+      }
+      document.body.appendChild(backdrop);
+      options.querySelector("button")?.focus();
+    });
+  }
+
   async function makeMove(from, to, move) {
     let promotion = move.promotion;
 
@@ -1308,19 +1344,8 @@
       (to[1] === "8" || to[1] === "1");
 
     if (isPawnPromotion) {
-      promotion = window.prompt(
-        "مهره ارتقا را انتخاب کن: q وزیر، r رخ، b فیل، n اسب",
-        "q"
-      );
-
-      if (!promotion) return;
-
-      promotion = promotion.toLowerCase();
-
-      if (!["q", "r", "b", "n"].includes(promotion)) {
-        showError("انتخاب مهره معتبر نیست.");
-        return;
-      }
+      const movingColor = move.color || "w";
+      promotion = await choosePromotionPiece(movingColor);
     }
 
     const response = await emitWithAck(
