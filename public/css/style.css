@@ -1201,3 +1201,15 @@ body.modal-open .modal-card {
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
+
+
+/* Filled Cburnett pieces in the homepage board preview */
+.chess-preview span img {
+  display: block;
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}

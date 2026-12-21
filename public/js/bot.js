@@ -10,10 +10,11 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     { id: 4, name: "حرفه‌ای", description: "قوی‌ترین سطح این نسخه", depth: 4, nodes: 42000, time: 1100 }
   ];
 
-  const glyph = {
-    wk:"♔", wq:"♕", wr:"♖", wb:"♗", wn:"♘", wp:"♙",
-    bk:"♚", bq:"♛", br:"♜", bb:"♝", bn:"♞", bp:"♟"
+  const PIECES = {
+    wk:"wK", wq:"wQ", wr:"wR", wb:"wB", wn:"wN", wp:"wP",
+    bk:"bK", bq:"bQ", br:"bR", bb:"bB", bn:"bN", bp:"bP"
   };
+  const PIECE_ASSET_BASE = "https://lichess1.org/assets/piece/cburnett/";
   const values = { p:100, n:320, b:335, r:500, q:900, k:20000 };
   let game = null;
   let level = levels[0];
@@ -39,13 +40,12 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       .ac-bot-head p,.ac-bot-muted { color:#a8b5c8; font-size:13px; }
       .ac-bot-layout { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(230px,.7fr); gap:14px; align-items:start; }
       .ac-bot-board { width:min(100%, min(68vh,680px)); aspect-ratio:1; margin:0 auto; display:grid; grid-template-columns:repeat(8,1fr); overflow:hidden; border:5px solid #14243a; border-radius:10px; direction:ltr; }
-      .ac-bot-square { position:relative; border:0; border-radius:0; padding:0; min-width:0; aspect-ratio:1; display:grid; place-items:center; font-family:"Segoe UI Symbol","DejaVu Sans",serif; font-size:clamp(22px,5.6vw,58px); line-height:1; }
+      .ac-bot-square { position:relative; border:0; border-radius:0; padding:0; min-width:0; aspect-ratio:1; display:grid; place-items:center; }
       .ac-bot-light { background:#e5e7eb; }.ac-bot-dark { background:#737985; }
       .ac-bot-square.ac-selected { background:#d7ad48; }
       .ac-bot-square.ac-last { box-shadow:inset 0 0 0 4px rgba(255,215,80,.72); }
       .ac-bot-square.ac-target:after { content:""; width:22%; height:22%; border-radius:50%; background:#166534; opacity:.55; position:absolute; }
-      .ac-bot-white { color:#fffdf4; text-shadow:0 2px 3px #111,0 0 2px #111; }
-      .ac-bot-black { color:#171717; text-shadow:0 1px 2px #fff; }
+      .ac-bot-piece-image { display:block; width:88%; height:88%; object-fit:contain; pointer-events:none; user-select:none; -webkit-user-drag:none; }
       .ac-bot-status { text-align:center; padding:12px; margin-top:12px; border-radius:10px; background:#0b1c31; color:#f1d58f; min-height:48px; }
       .ac-bot-side { display:flex; flex-direction:column; gap:12px; }
       .ac-bot-levels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px; }
@@ -206,10 +206,14 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       if (targets.includes(square)) button.classList.add("ac-target");
       button.setAttribute("aria-label",square+(piece?" "+piece.color+" "+piece.type:""));
       if (piece) {
-        const span = document.createElement("span");
-        span.className = piece.color==="w"?"ac-bot-white":"ac-bot-black";
-        span.textContent = glyph[piece.color+piece.type];
-        button.appendChild(span);
+        const image = document.createElement("img");
+        const key = piece.color + piece.type;
+        image.className = "ac-bot-piece-image";
+        image.src = PIECE_ASSET_BASE + (PIECES[key] || "") + ".svg";
+        image.alt = "";
+        image.draggable = false;
+        image.loading = "eager";
+        button.appendChild(image);
       }
       button.addEventListener("click",()=>onSquare(square));
       board.appendChild(button);
