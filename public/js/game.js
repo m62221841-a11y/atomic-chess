@@ -341,9 +341,16 @@
       .ag-game-screen .ag-dark { background:#737985; }
       .ag-game-screen .ag-square.ag-selected { background:#d7ad48; }
       .ag-game-screen .ag-square { transition:background-color .16s ease, box-shadow .16s ease; }
+      .ag-game-screen .ag-square.ag-king-check { background:#b91c1c !important; box-shadow:inset 0 0 0 4px #fecaca,0 0 18px rgba(239,68,68,.75); animation:ag-king-pulse .8s ease-in-out infinite alternate; }
+      .ag-game-screen .ag-square.ag-king-mate { background:#7f1d1d !important; box-shadow:inset 0 0 0 5px #fff,0 0 24px rgba(248,113,113,.95); }
+      @keyframes ag-king-pulse { from { filter:brightness(.88); } to { filter:brightness(1.25); } }
       .ag-game-screen .ag-piece-image { animation:ag-piece-enter .18s ease-out; }
       @keyframes ag-piece-enter { from { transform:scale(.82); opacity:.55; } to { transform:scale(1); opacity:1; } }
       .ag-game-screen .ag-coordinate { font-weight:800; }
+      .ag-game-screen .ag-move-row { display:flex; align-items:center; flex-wrap:wrap; gap:7px; padding:5px 0; border-bottom:1px solid rgba(255,255,255,.06); }
+      .ag-game-screen .ag-move-number { color:#a8b5c8; min-width:26px; direction:ltr; }
+      .ag-game-screen .ag-move-san { color:#f5f7fb; font-weight:700; direction:ltr; }
+      .ag-game-screen .ag-move-alert { color:#fecaca; background:rgba(185,28,28,.28); border:1px solid rgba(248,113,113,.35); border-radius:6px; padding:0 6px; font-size:10px; }
       .ag-game-screen .ag-game-layout { direction:ltr; }
       .ag-game-screen .ag-board-panel,
       .ag-game-screen .ag-side-panel { direction:rtl; }
@@ -1121,6 +1128,46 @@
   }
 
   // =========================================
+  // Check alerts for online games
+  // =========================================
+
+  function playGameAlertSound(isMate) {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      const context = new AudioContextClass();
+      const now = context.currentTime;
+      const notes = isMate ? [660, 440, 330] : [740, 520];
+      notes.forEach((frequency, index) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(frequency, now + index * 0.13);
+        gain.gain.setValueAtTime(0.0001, now + index * 0.13);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + index * 0.13 + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.13 + 0.19);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(now + index * 0.13);
+        oscillator.stop(now + index * 0.13 + 0.2);
+      });
+      window.setTimeout(() => context.close().catch(() => {}), 900);
+    } catch (error) {
+      // Audio may be blocked until the player interacts with the page.
+    }
+  }
+
+  function getCheckedKingSquare(board, turn) {
+    const king = turn === "white" ? "K" : "k";
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        if (board[row]?.[col] === king) return squareName(row, col);
+      }
+    }
+    return null;
+  }
+
+  // =========================================
   // Render chess board
   // =========================================
 
@@ -1142,6 +1189,10 @@
       ? history[history.length - 1]
       : null;
 
+    const checkedKingSquare = currentGame.isCheck
+      ? getCheckedKingSquare(board, normalizeTurn(currentGame.turn))
+      : null;
+
     for (let displayRow = 0; displayRow < 8; displayRow++) {
       for (let displayCol = 0; displayCol < 8; displayCol++) {
         const row = flipped ? 7 - displayRow : displayRow;
@@ -1159,6 +1210,11 @@
 
         button.dataset.square = square;
         button.setAttribute("aria-label", square);
+
+        if (checkedKingSquare === square) {
+          button.classList.add("ag-king-check");
+          if (currentGame.isCheckmate) button.classList.add("ag-king-mate");
+        }
 
         if (piece) {
           const color =
@@ -1354,24 +1410,48 @@
     if (!element) return;
 
     const history = currentGame?.history || [];
-
     if (!history.length) {
       element.textContent = "هنوز حرکتی ثبت نشده.";
       return;
     }
 
-    const lines = [];
-
+    element.innerHTML = "";
     for (let i = 0; i < history.length; i += 2) {
-      const white = history[i]?.san || "";
-      const black = history[i + 1]?.san || "";
+      const row = document.createElement("div");
+      row.className = "ag-move-row";
 
-      lines.push(
-        `${Math.floor(i / 2) + 1}. ${white} ${black}`
-      );
+      const number = document.createElement("span");
+      number.className = "ag-move-number";
+      number.textContent = (Math.floor(i / 2) + 1) + ".";
+
+      const white = document.createElement("span");
+      white.className = "ag-move-san";
+      white.textContent = history[i]?.san || "…";
+      row.append(number, white);
+
+      if (history[i]?.san?.includes("+") || history[i]?.san?.includes("#")) {
+        const mark = document.createElement("span");
+        mark.className = "ag-move-alert";
+        mark.textContent = history[i].san.includes("#") ? "مات" : "کیش";
+        row.appendChild(mark);
+      }
+
+      if (history[i + 1]) {
+        const black = document.createElement("span");
+        black.className = "ag-move-san";
+        black.textContent = history[i + 1].san || "";
+        row.appendChild(black);
+
+        if (history[i + 1].san?.includes("+") || history[i + 1].san?.includes("#")) {
+          const mark = document.createElement("span");
+          mark.className = "ag-move-alert";
+          mark.textContent = history[i + 1].san.includes("#") ? "مات" : "کیش";
+          row.appendChild(mark);
+        }
+      }
+
+      element.appendChild(row);
     }
-
-    element.textContent = lines.join(" | ");
   }
 
   function formatClock(milliseconds) {
@@ -1404,6 +1484,12 @@
   function updateGame(state) {
     if (!state) return;
 
+    const previousGame = currentGame;
+    const isNewTurn = previousGame && state.turn !== previousGame.turn;
+    if (isNewTurn && state.isCheck) {
+      playGameAlertSound(Boolean(state.isCheckmate));
+    }
+
     currentGame = state;
     if (state.clock) {
       clockSnapshot = { ...state.clock };
@@ -1420,9 +1506,10 @@
     if (!status) return;
 
     const turn = normalizeTurn(state.turn);
-
     if (state.result?.finished || state.gameOver) {
-      status.textContent = "بازی به پایان رسید.";
+      status.textContent = state.isCheckmate
+        ? "کیش‌ومات! بازی به پایان رسید."
+        : "بازی به پایان رسید.";
       disableGameActions();
     } else if (turn === playerColor) {
       status.textContent = "نوبت شماست.";
@@ -1433,7 +1520,9 @@
     }
 
     if (state.isCheck) {
-      status.textContent += " شاه در کیش است!";
+      status.textContent += state.isCheckmate
+        ? " شاه مات شده است!"
+        : " شاه در کیش است!";
     }
   }
 
