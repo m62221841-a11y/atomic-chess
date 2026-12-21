@@ -344,8 +344,6 @@
       .ag-game-screen .ag-square.ag-king-check { background:#b91c1c !important; box-shadow:inset 0 0 0 4px #fecaca,0 0 18px rgba(239,68,68,.75); animation:ag-king-pulse .8s ease-in-out infinite alternate; }
       .ag-game-screen .ag-square.ag-king-mate { background:#7f1d1d !important; box-shadow:inset 0 0 0 5px #fff,0 0 24px rgba(248,113,113,.95); }
       @keyframes ag-king-pulse { from { filter:brightness(.88); } to { filter:brightness(1.25); } }
-      .ag-game-screen .ag-piece-image { animation:ag-piece-enter .18s ease-out; }
-      @keyframes ag-piece-enter { from { transform:scale(.82); opacity:.55; } to { transform:scale(1); opacity:1; } }
       .ag-game-screen .ag-coordinate { font-weight:800; }
       .ag-game-screen .ag-move-row { display:flex; align-items:center; flex-wrap:wrap; gap:7px; padding:5px 0; border-bottom:1px solid rgba(255,255,255,.06); }
       .ag-game-screen .ag-move-number { color:#a8b5c8; min-width:26px; direction:ltr; }
@@ -1227,6 +1225,7 @@
           pieceImage.alt = "";
           pieceImage.draggable = false;
           pieceImage.loading = "eager";
+          pieceImage.decoding = "sync";
           button.appendChild(pieceImage);
           button.classList.add(
             color === "w" ? "ag-piece-white" : "ag-piece-black"
