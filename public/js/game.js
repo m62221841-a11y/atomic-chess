@@ -125,6 +125,7 @@
     const sidebar = $("app-sidebar");
     const topbar = document.querySelector(".topbar");
 
+    document.documentElement.classList.remove("ac-room-route");
     document.body.classList.add("ag-room-active");
     if (home) home.classList.add("hidden");
     if (sidebar) sidebar.classList.add("hidden");
@@ -2554,14 +2555,63 @@
     clockInterval = setInterval(renderClocks, 250);
     renderClocks();
   }
+  function animateRenderedMove(movingPiece) {
+    const board = $("ag-board");
+    const destination = board?.querySelector('[data-square="' + movingPiece.to + '"] .ag-piece-image');
+    if (!destination || !movingPiece.image) return;
+
+    const endRect = destination.getBoundingClientRect();
+    const clone = movingPiece.image;
+    Object.assign(clone.style, {
+      position: "fixed",
+      left: movingPiece.rect.left + "px",
+      top: movingPiece.rect.top + "px",
+      width: movingPiece.rect.width + "px",
+      height: movingPiece.rect.height + "px",
+      margin: "0",
+      zIndex: "9999",
+      pointerEvents: "none",
+      transformOrigin: "top left",
+      willChange: "transform"
+    });
+    document.body.appendChild(clone);
+    destination.style.opacity = "0";
+
+    const dx = endRect.left - movingPiece.rect.left;
+    const dy = endRect.top - movingPiece.rect.top;
+    const animation = clone.animate(
+      [
+        { transform: "translate(0, 0) scale(1)" },
+        { transform: "translate(" + dx + "px, " + dy + "px) scale(" +
+          (endRect.width / movingPiece.rect.width) + ")" }
+      ],
+      { duration: 230, easing: "cubic-bezier(.2,.75,.25,1)" }
+    );
+    animation.onfinish = () => {
+      clone.remove();
+      destination.style.opacity = "";
+    };
+    animation.oncancel = () => {
+      clone.remove();
+      destination.style.opacity = "";
+    };
+  }
+
   // =========================================
   // Update game state
   // =========================================
 
-  function updateGame(state) {
+  function updateGame(state, move = null) {
     if (!state) return;
 
     const previousGame = currentGame;
+    let movingPiece = null;
+    if (move?.from && move?.to && $("ag-board")) {
+      const sourceImage = $("ag-board").querySelector('[data-square="' + move.from + '"] .ag-piece-image');
+      if (sourceImage && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        movingPiece = { image: sourceImage.cloneNode(true), rect: sourceImage.getBoundingClientRect(), to: move.to };
+      }
+    }
     const isNewTurn = previousGame && state.turn !== previousGame.turn;
     if (isNewTurn && state.isCheck) {
       playGameAlertSound(Boolean(state.isCheckmate));
@@ -2577,6 +2627,7 @@
     legalMoves = [];
 
     renderBoard();
+    if (movingPiece) animateRenderedMove(movingPiece);
     renderMoves();
 
     const status = $("ag-status");
@@ -3296,7 +3347,7 @@
   function setupSocketEvents() {
     socket.on("game:updated", (data) => {
       if (data?.game) {
-        updateGame(data.game);
+        updateGame(data.game, data.move || null);
         const latestMove = data.move;
         if (data.previousFen && latestMove && window.AtomicMoveAnalysis?.analyzeMove) {
           const uci = latestMove.from + latestMove.to + (latestMove.promotion || "");
