@@ -192,13 +192,9 @@
       </div>
     `;
 
-    const appShell = document.querySelector(".app-shell");
-
-    if (appShell) {
-      appShell.appendChild(screen);
-    } else {
-      document.body.appendChild(screen);
-    }
+    // Mount the live game directly under body so the site's centered
+    // app-shell grid/width cannot constrain or clip the room layout.
+    document.body.appendChild(screen);
 
     $("ag-room-code").textContent = roomCode;
     const inviteDisplay = $("ag-invite-url");
@@ -1910,6 +1906,66 @@
         #ag-game-screen .ag-chat-list { height:240px !important; }
       }
 
+
+
+      /* Keep the active game independent from the site's normal page grid. */
+      body.ag-room-active { margin:0 !important; overflow:hidden !important; }
+      body.ag-room-active > #ag-game-screen.ag-game-screen {
+        position:fixed !important; inset:0 !important; z-index:9999 !important;
+        display:block !important; width:100vw !important; max-width:none !important;
+        height:100vh !important; height:100dvh !important; min-height:0 !important;
+        margin:0 !important; padding:16px 24px !important;
+        box-sizing:border-box !important; overflow:hidden !important;
+        background:linear-gradient(135deg,#111827 0%,#07111f 55%,#0b1728 100%) !important;
+      }
+      body.ag-room-active > #ag-game-screen .ag-game-layout {
+        display:grid !important; width:100% !important; height:100% !important;
+        max-width:none !important; min-height:0 !important;
+        grid-template-columns:minmax(320px,.82fr) minmax(0,1.18fr) !important;
+        gap:14px !important; align-items:stretch !important;
+      }
+      body.ag-room-active > #ag-game-screen .ag-side-panel,
+      body.ag-room-active > #ag-game-screen .ag-board-panel {
+        min-width:0 !important; min-height:0 !important; height:100% !important;
+        max-width:none !important; overflow:hidden !important;
+      }
+      body.ag-room-active > #ag-game-screen .ag-side-panel {
+        display:grid !important;
+        grid-template-rows:38px minmax(90px,.75fr) minmax(180px,2fr) minmax(86px,.7fr) !important;
+        gap:9px !important;
+      }
+      body.ag-room-active > #ag-game-screen .ag-board-panel {
+        display:grid !important;
+        grid-template-rows:26px minmax(0,1fr) 42px 22px 34px !important;
+        gap:5px !important; justify-items:center !important; align-items:center !important;
+      }
+      body.ag-room-active > #ag-game-screen #ag-board {
+        width:min(100%,calc(100dvh - 190px),700px) !important;
+        height:auto !important; max-width:100% !important; max-height:100% !important;
+        aspect-ratio:1 / 1 !important; margin:0 auto !important;
+      }
+      body.ag-room-active > #ag-game-screen .ag-chat-list,
+      body.ag-room-active > #ag-game-screen .ag-move-list {
+        min-height:0 !important; overflow-y:auto !important;
+      }
+      @media (max-width:900px) {
+        body.ag-room-active { overflow:auto !important; }
+        body.ag-room-active > #ag-game-screen.ag-game-screen {
+          position:relative !important; inset:auto !important; height:auto !important;
+          min-height:100dvh !important; overflow:visible !important; padding:12px !important;
+        }
+        body.ag-room-active > #ag-game-screen .ag-game-layout {
+          display:flex !important; flex-direction:column-reverse !important;
+          height:auto !important; gap:12px !important;
+        }
+        body.ag-room-active > #ag-game-screen .ag-side-panel {
+          display:flex !important; flex-direction:column !important; height:auto !important;
+        }
+        body.ag-room-active > #ag-game-screen .ag-board-panel { height:auto !important; }
+        body.ag-room-active > #ag-game-screen #ag-board {
+          width:min(100%,calc(100vw - 48px)) !important;
+        }
+      }
 
       /* Final room-layout correction: app-shell is normally a two-column
          site grid. The game screen must escape that grid or it is squeezed
