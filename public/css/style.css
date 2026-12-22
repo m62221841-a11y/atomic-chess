@@ -1355,3 +1355,43 @@ body.modal-open .modal-card {
   .profile-game-row .button { grid-column:1 / -1; width:100%; }
   .player-profile-card { padding:22px 14px; }
 }
+
+
+/* Room entry: keep the existing site theme untouched, but never flash it
+   while a direct game-room URL is initializing. */
+html.ac-room-route,
+html.ac-room-route body {
+  min-height: 100%;
+  background: #071629 !important;
+}
+html.ac-room-route body > .app-shell {
+  visibility: hidden;
+}
+html.ac-room-route body::before {
+  content: "در حال ورود به اتاق بازی…";
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 50% 35%, #123052 0%, #091a2e 58%, #061326 100%);
+  color: #f0cf79;
+  font: 800 17px/1.8 "Vazirmatn", sans-serif;
+  letter-spacing: 0;
+}
+body.ag-room-active {
+  background: radial-gradient(ellipse at 50% 0%, #102b49 0%, #071629 60%, #061326 100%) !important;
+}
+.ag-game-screen .ag-square .ag-piece-image {
+  transition: filter .16s ease;
+}
+.ag-game-screen .ag-square:hover .ag-piece-image {
+  filter: drop-shadow(0 3px 3px rgba(0,0,0,.24));
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-game-screen .ag-square,
+  .ag-game-screen .ag-square .ag-piece-image {
+    transition: none !important;
+  }
+}
