@@ -15,7 +15,9 @@
     currentUser: null,
     loadingRooms: false,
     pendingInvitationCode: null,
-    joiningInvitation: false
+    joiningInvitation: false,
+    activeProfileUsername: null,
+    profileSocialStatus: null
   };
 
   async function apiRequest(path, options = {}) {
@@ -525,6 +527,94 @@
     avatar.style.backgroundPosition = "center";
   }
 
+  function translateLabel(value) {
+    return window.AtomicLanguage?.t?.(value) || value;
+  }
+
+  function renderProfileExperience(user) {
+    const points = Math.max(0, Number(user.experience_points || 0));
+    const level = Math.floor(points / 100) + 1;
+    const progress = points % 100;
+    const locale = window.AtomicLanguage?.get?.() === "en" ? "en-US" : "fa-IR";
+    $("#profile-level").textContent = translateLabel("سطح ") + level.toLocaleString(locale);
+    $("#profile-xp-total").textContent = points.toLocaleString(locale) + " " + translateLabel("امتیاز تجربه");
+    $("#profile-xp-progress").style.width = progress + "%";
+    $("#profile-xp-next").textContent = (100 - progress).toLocaleString(locale) + translateLabel(" XP تا سطح بعدی");
+    $("#profile-xp-card .profile-xp-track")?.setAttribute("aria-valuenow", String(progress));
+  }
+
+  async function refreshProfileSocialActions(username = state.activeProfileUsername) {
+    if (!username || !window.AtomicAuth?.isLoggedIn) return;
+    try {
+      const data = await apiRequest("/social/players/" + encodeURIComponent(username) + "/status");
+      state.profileSocialStatus = data;
+      const follow = $("#profile-follow-button");
+      const block = $("#profile-block-button");
+      const report = $("#profile-report-button");
+      if (follow) {
+        follow.textContent = translateLabel(data.following ? "لغو دنبال‌کردن" : "دنبال کردن");
+        follow.disabled = data.blocked || data.blockedByThem;
+      }
+      if (block) {
+        block.textContent = translateLabel(data.blocked ? "رفع مسدودی" : "مسدود کردن");
+        block.disabled = data.blockedByThem;
+      }
+      if (report) report.disabled = data.blockedByThem;
+      const locale = window.AtomicLanguage?.get?.() === "en" ? "en-US" : "fa-IR";
+      $("#profile-follow-count").textContent =
+        translateLabel("دنبال‌کنندگان: ") + Number(data.followers || 0).toLocaleString(locale) +
+        " · " + translateLabel("دنبال‌شده‌ها: ") + Number(data.followingCount || 0).toLocaleString(locale);
+    } catch (error) {
+      window.showToast?.(translateLabel(error.message || "دریافت اطلاعات اجتماعی ناموفق بود."), "error");
+    }
+  }
+
+  async function toggleProfileFollow() {
+    const username = state.activeProfileUsername;
+    if (!username || !requireLogin()) return;
+    const currentlyFollowing = Boolean(state.profileSocialStatus?.following);
+    try {
+      await apiRequest("/social/players/" + encodeURIComponent(username) + "/follow", {
+        method: currentlyFollowing ? "DELETE" : "POST"
+      });
+      await refreshProfileSocialActions(username);
+    } catch (error) {
+      window.showToast?.(translateLabel(error.message || "عملیات ناموفق بود."), "error");
+    }
+  }
+
+  async function toggleProfileBlock() {
+    const username = state.activeProfileUsername;
+    if (!username || !requireLogin()) return;
+    const blocked = Boolean(state.profileSocialStatus?.blocked);
+    const question = translateLabel(blocked ? "مسدودسازی این بازیکن برداشته شود؟" : "آیا این بازیکن را مسدود می‌کنی؟");
+    if (!window.confirm(question)) return;
+    try {
+      await apiRequest("/social/players/" + encodeURIComponent(username) + "/block", {
+        method: blocked ? "DELETE" : "POST"
+      });
+      await refreshProfileSocialActions(username);
+    } catch (error) {
+      window.showToast?.(translateLabel(error.message || "عملیات ناموفق بود."), "error");
+    }
+  }
+
+  async function reportProfilePlayer() {
+    const username = state.activeProfileUsername;
+    if (!username || !requireLogin()) return;
+    const details = window.prompt(translateLabel("جزئیات گزارش را بنویس (اختیاری):"), "");
+    if (details === null) return;
+    try {
+      const data = await apiRequest("/social/players/" + encodeURIComponent(username) + "/report", {
+        method: "POST",
+        body: { reason: $("#profile-report-reason")?.value || "other", details }
+      });
+      window.showToast?.(translateLabel(data.message || "گزارش ثبت شد و برای بررسی نگهداری می‌شود."), "success");
+    } catch (error) {
+      window.showToast?.(translateLabel(error.message || "ثبت گزارش ناموفق بود."), "error");
+    }
+  }
+
   async function openPlayerProfile(username) {
     if (!username) return;
     try {
@@ -532,6 +622,8 @@
       const isOwn = Boolean(own && own.username.toLowerCase() === username.toLowerCase());
       const data = await apiRequest("/users/" + encodeURIComponent(username));
       const user = data.user;
+      state.activeProfileUsername = user.username;
+      renderProfileExperience(user);
       openModal($("#profile-modal"));
 
       $("#profile-display-name").textContent = user.display_name || user.username;
@@ -547,6 +639,8 @@
       const logoutButton = $("#logout-button");
       const verifyNote = $("#email-verification-note");
       const resendButton = $("#resend-verification-button");
+      const socialActions = $("#profile-social-actions");
+      socialActions?.classList.toggle("hidden", isOwn || !own);
       [editForm, preferenceSection].forEach(node => node?.classList.toggle("hidden", !isOwn));
       logoutButton?.classList.toggle("hidden", !isOwn);
       if (!isOwn) {
@@ -555,9 +649,12 @@
       }
 
       if (isOwn) {
+        state.profileSocialStatus = null;
         $("#profile-edit-name").value = user.display_name || "";
         $("#profile-edit-bio").value = user.bio || "";
         $("#profile-edit-avatar").value = user.avatar_url || "";
+      } else if (own) {
+        await refreshProfileSocialActions(username);
       }
 
       const [gamesData, achievementsData] = await Promise.all([
@@ -829,6 +926,9 @@
     $("#refresh-live-games")?.addEventListener("click", loadLiveGames);
     $("#profile-edit-form")?.addEventListener("submit", saveProfileEdits);
     $("#save-profile-preferences")?.addEventListener("click", saveProfilePreferences);
+    $("#profile-follow-button")?.addEventListener("click", toggleProfileFollow);
+    $("#profile-block-button")?.addEventListener("click", toggleProfileBlock);
+    $("#profile-report-button")?.addEventListener("click", reportProfilePlayer);
 
     window.addEventListener("atomic:open-profile", event => {
       const username = event.detail?.username || event.detail?.user?.username;

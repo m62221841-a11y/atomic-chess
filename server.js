@@ -265,8 +265,20 @@ app.use(
   })
 );
 
-// Static frontend files
-app.use(express.static(path.join(__dirname, "public")));
+// HTML stays revalidated so new asset versions load after deploy. Static
+// assets use a short cache and versioned URLs for fast repeat visits.
+app.use(express.static(path.join(__dirname, "public"), {
+  etag: true,
+  lastModified: true,
+  maxAge: "1d",
+  setHeaders(res, filePath) {
+    if (/\.html$/i.test(filePath)) {
+      res.setHeader("Cache-Control", "no-cache");
+    } else {
+      res.setHeader("Cache-Control", "public, max-age=86400");
+    }
+  }
+}));
 
 // Frontend fallback
 app.get("*", (req, res, next) => {

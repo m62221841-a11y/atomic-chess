@@ -170,7 +170,8 @@ const ACHIEVEMENTS = [
   { code: "fifty_games", title: "بازیکن پرتلاش", description: "انجام ۵۰ بازی", icon: "⭐", test: user => Number(user.games_played) >= 50 },
   { code: "hundred_games", title: "صد مسابقه", description: "انجام ۱۰۰ بازی", icon: "💎", test: user => Number(user.games_played) >= 100 },
   { code: "rating_1400", title: "استاد رو به رشد", description: "رسیدن به امتیاز ۱۴۰۰", icon: "👑", test: user => Number(user.rating) >= 1400 },
-  { code: "five_draws", title: "صلح‌طلب", description: "ثبت ۵ بازی مساوی", icon: "🤝", test: user => Number(user.games_drawn) >= 5 }
+  { code: "five_draws", title: "صلح‌طلب", description: "ثبت ۵ بازی مساوی", icon: "🤝", test: user => Number(user.games_drawn) >= 5 },
+  { code: "level_five", title: "پیشرفت پیوسته", description: "رسیدن به ۵۰۰ امتیاز تجربه", icon: "⚡", test: user => Number(user.experience_points) >= 500 }
 ];
 
 // Earned achievements are persisted, while their conditions come from real stats.
@@ -189,7 +190,7 @@ router.get("/:username/achievements", async (req, res, next) => {
     if (!user) return res.status(404).json({ error: "بازیکن پیدا نشد." });
 
     const allStats = await pool.query(
-      "SELECT games_played, games_won, games_drawn FROM users WHERE id = $1",
+      "SELECT games_played, games_won, games_drawn, experience_points FROM users WHERE id = $1",
       [user.id]
     );
     Object.assign(user, allStats.rows[0] || {});
@@ -242,6 +243,7 @@ router.get("/:username", async (req, res, next) => {
          games_won,
          games_lost,
          games_drawn,
+         experience_points,
          created_at
        FROM users
        WHERE LOWER(username) = LOWER($1)

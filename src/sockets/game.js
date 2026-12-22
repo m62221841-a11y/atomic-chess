@@ -398,6 +398,33 @@ async function completeTournamentMatch(client, roomId, result) {
 // Finish game inside transaction
 // -----------------------------
 
+async function awardOnlineGameExperience(client, game, result) {
+  const whiteId = game.white_player_id;
+  const blackId = game.black_player_id;
+  if (!whiteId || !blackId) return null;
+  const awards = [
+    { id: whiteId, amount: 20 + (result === "white_win" ? 10 : 0) },
+    { id: blackId, amount: 20 + (result === "black_win" ? 10 : 0) }
+  ];
+  const applied = {};
+  for (const award of awards) {
+    const inserted = await client.query(
+      `INSERT INTO user_experience_events (user_id, source_type, source_id, amount)
+       VALUES ($1, 'online_game', $2, $3)
+       ON CONFLICT (user_id, source_type, source_id) DO NOTHING
+       RETURNING amount`,
+      [award.id, game.id, award.amount]
+    );
+    if (inserted.rowCount) {
+      await client.query("UPDATE users SET experience_points = experience_points + $1 WHERE id = $2", [award.amount, award.id]);
+      applied[String(award.id)] = award.amount;
+    } else {
+      applied[String(award.id)] = 0;
+    }
+  }
+  return { white: applied[String(whiteId)] || 0, black: applied[String(blackId)] || 0 };
+}
+
 async function completeGame(
   client,
   game,
@@ -441,7 +468,10 @@ async function completeGame(
 
   await completeTournamentMatch(client, roomId, result);
 
-  return updatePlayerRatings(client, game, result);
+  const ratings = await updatePlayerRatings(client, game, result);
+  const experience = await awardOnlineGameExperience(client, game, result);
+  if (ratings && experience) ratings.experience = experience;
+  return ratings;
 }
 
 // -----------------------------
