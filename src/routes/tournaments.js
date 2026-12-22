@@ -105,6 +105,7 @@ router.post("/", requireAuth, async (req, res, next) => {
   const format = ["round_robin", "single_elimination", "groups"].includes(req.body?.format) ? req.body.format : "round_robin";
   const isPrivate = req.body?.isPrivate === true;
   const inviteCode = isPrivate ? crypto.randomBytes(5).toString("hex").toUpperCase() : null;
+  const demoEntryAmount = Number(req.body?.demoEntryAmount || 0);
 
   if (name.length < 3 || name.length > 60) {
     return res.status(400).json({
@@ -124,6 +125,10 @@ router.post("/", requireAuth, async (req, res, next) => {
     });
   }
 
+  if (!Number.isInteger(demoEntryAmount) || demoEntryAmount < 0 || demoEntryAmount > 1000000) {
+    return res.status(400).json({ error: "مبلغ ورودی آزمایشی باید بین صفر تا یک میلیون تومان باشد." });
+  }
+
   if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 12) {
     return res.status(400).json({
       error: "ظرفیت لیگ باید بین ۲ تا ۱۲ بازیکن باشد."
@@ -140,7 +145,7 @@ router.post("/", requireAuth, async (req, res, next) => {
          name, description, owner_id, time_control, max_players,
          format, is_private, invite_code, demo_entry_amount, prize_description, payments_enabled
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, FALSE)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE)
        RETURNING id, name, description, owner_id, status,
                  time_control, max_players, format, is_private, invite_code,
                  demo_entry_amount, prize_description, payments_enabled, created_at`,
@@ -153,6 +158,7 @@ router.post("/", requireAuth, async (req, res, next) => {
         format,
         isPrivate,
         inviteCode,
+        demoEntryAmount,
         String(req.body?.prizeDescription || "").trim().slice(0, 300)
       ]
     );
