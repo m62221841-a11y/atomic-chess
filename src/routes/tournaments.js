@@ -397,7 +397,7 @@ router.post("/:id/join", requireAuth, async (req, res, next) => {
     await client.query("BEGIN");
 
     const tournamentResult = await client.query(
-      `SELECT id, status, max_players, is_private, invite_code
+      `SELECT id, status, max_players, is_private, invite_code, category, entry_amount
        FROM tournaments
        WHERE id = $1
        FOR UPDATE`,
@@ -409,6 +409,11 @@ router.post("/:id/join", requireAuth, async (req, res, next) => {
     if (!tournament) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "لیگ موردنظر پیدا نشد." });
+    }
+
+    if (tournament.category === "competition" && Number(tournament.entry_amount || 0) > 0) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "برای این تورنمنت از مسیر ثبت‌نام آزمایشی استفاده کن." });
     }
 
     if (tournament.status !== "registration") {
