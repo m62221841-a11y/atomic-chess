@@ -828,6 +828,7 @@ function registerGameSocket(io) {
           }
         }
 
+        const previousFen = chess.fen();
         const moveResult = playMove(chess, {
           from: payload.from,
           to: payload.to,
@@ -922,6 +923,7 @@ function registerGameSocket(io) {
 
         const update = {
           move: moveResult.move,
+          previousFen,
           game: gameState,
           outcome: outcome.finished ? outcome : null,
           ratings
