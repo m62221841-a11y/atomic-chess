@@ -4,10 +4,10 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
   "use strict";
 
   const levels = [
-    { id: 1, name: "آسان", description: "برای شروع و تمرین", depth: 1, nodes: 1200, time: 180 },
-    { id: 2, name: "متوسط", description: "کمی فکر می‌کند و اشتباه هم دارد", depth: 2, nodes: 6500, time: 350 },
-    { id: 3, name: "سخت", description: "چند حرکت جلوتر را بررسی می‌کند", depth: 3, nodes: 18000, time: 650 },
-    { id: 4, name: "حرفه‌ای", description: "قوی‌ترین سطح این نسخه", depth: 4, nodes: 42000, time: 1100 }
+    { id: 1, name: "آسان", description: "برای شروع و تمرین", depth: 2, nodes: 5000, time: 450 },
+    { id: 2, name: "متوسط", description: "کمی فکر می‌کند و اشتباه هم دارد", depth: 3, nodes: 14000, time: 800 },
+    { id: 3, name: "سخت", description: "چند حرکت جلوتر را بررسی می‌کند", depth: 4, nodes: 32000, time: 1250 },
+    { id: 4, name: "حرفه‌ای", description: "قوی‌ترین سطح این نسخه", depth: 5, nodes: 65000, time: 1700 }
   ];
 
   const PIECES = {
@@ -179,6 +179,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       if (type === "k" && position.history().length < 20) bonus -= center*5;
       score += sign*(values[type]+bonus);
     }
+    if (position.isCheck()) score += position.turn() === "b" ? 35 : -35;
     return score;
   }
 
@@ -191,59 +192,84 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
 
   function chooseBotMove() {
     const cfg = level;
-    const deadline = Date.now()+cfg.time;
+    const deadline = Date.now() + cfg.time;
     const maxNodes = cfg.nodes;
     let nodes = 0;
     let stopped = false;
-    const search = (depth, alpha, beta) => {
+
+    const search = (depth, alpha, beta, ply) => {
       nodes++;
       if (nodes >= maxNodes || Date.now() >= deadline) {
         stopped = true;
         return evaluate(game);
       }
-      if (depth === 0 || game.isGameOver()) return evaluate(game);
+      if (game.isCheckmate()) return game.turn() === "w" ? -100000 + ply : 100000 - ply;
+      if (game.isDraw()) return 0;
+      if (depth <= 0) return evaluate(game);
+
       const maximizing = game.turn() === "w";
       let best = maximizing ? -Infinity : Infinity;
       const moves = orderedMoves(game);
       if (!moves.length) return evaluate(game);
+
       for (const move of moves) {
-        game.move({from:move.from,to:move.to,promotion:move.promotion});
-        const score = search(depth-1,alpha,beta);
+        game.move({ from: move.from, to: move.to, promotion: move.promotion });
+        const score = search(depth - 1, alpha, beta, ply + 1);
         game.undo();
+
         if (maximizing) {
-          best = Math.max(best,score);
-          alpha = Math.max(alpha,best);
+          if (score > best) best = score;
+          if (best > alpha) alpha = best;
         } else {
-          best = Math.min(best,score);
-          beta = Math.min(beta,best);
+          if (score < best) best = score;
+          if (best < beta) beta = best;
         }
         if (beta <= alpha || stopped) break;
       }
       return best;
     };
 
-    let chosen = null;
-    let bestScore = Infinity;
     const roots = orderedMoves(game);
-    for (const move of roots) {
+    if (!roots.length) return null;
+
+    // Always keep a legal fallback, then replace it only with a fully
+    // completed search depth. This prevents a timeout from deciding the
+    // move using only the first item in chess.js move order.
+    let chosen = roots[0];
+    for (let depth = 1; depth <= cfg.depth; depth++) {
       if (Date.now() >= deadline || nodes >= maxNodes) break;
-      game.move({from:move.from,to:move.to,promotion:move.promotion});
-      const score = search(cfg.depth-1,-Infinity,Infinity);
-      game.undo();
-      if (score < bestScore) {
-        bestScore = score;
-        chosen = move;
+      stopped = false;
+      let iterationMove = null;
+      let iterationScore = Infinity;
+      let iterationComplete = true;
+      let rootBeta = Infinity;
+
+      for (const move of roots) {
+        if (Date.now() >= deadline || nodes >= maxNodes) {
+          iterationComplete = false;
+          break;
+        }
+        game.move({ from: move.from, to: move.to, promotion: move.promotion });
+        const score = search(depth - 1, -Infinity, rootBeta, 1);
+        game.undo();
+
+        if (stopped) {
+          iterationComplete = false;
+          break;
+        }
+        if (score < iterationScore) {
+          iterationScore = score;
+          iterationMove = move;
+        }
+        // The root is minimizing because the bot plays Black.
+        if (score < rootBeta) rootBeta = score;
       }
-      if (stopped) break;
-    }
-    if (!chosen) chosen = roots[0] || null;
-    if (cfg.id === 1 && roots.length > 1) {
-      const candidates = roots.slice(0,Math.min(5,roots.length));
-      chosen = candidates[Math.floor(Math.random()*candidates.length)];
+
+      if (iterationComplete && iterationMove) chosen = iterationMove;
+      else break;
     }
     return chosen;
   }
-
 
   function playFeedbackTone(frequency, duration) {
     try {
