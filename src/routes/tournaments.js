@@ -209,7 +209,7 @@ router.get("/:id", optionalAuth, async (req, res, next) => {
       if (!req.user || (String(tournament.owner_id) !== String(req.user.id) && member.rowCount === 0)) return res.status(403).json({ error: "این لیگ خصوصی است؛ برای مشاهده باید دعوت شده باشی." });
     }
 
-    const [playersResult, matchesResult, botsResult] = await Promise.all([
+    const [playersResult, matchesResult, botsResult, botMatchesResult] = await Promise.all([
       pool.query(
         `SELECT
            tp.user_id,
@@ -246,7 +246,8 @@ router.get("/:id", optionalAuth, async (req, res, next) => {
          ORDER BY tm.round_number, tm.id`,
         [tournamentId]
       ),
-      pool.query("SELECT id, display_name, difficulty, created_at FROM tournament_bots WHERE tournament_id = $1 ORDER BY id", [tournamentId])
+      pool.query("SELECT id, display_name, difficulty, created_at FROM tournament_bots WHERE tournament_id = $1 ORDER BY id", [tournamentId]),
+      pool.query("SELECT bm.id, bm.round_number, bm.user_id, bm.bot_id, bm.status, bm.result, u.username, u.display_name, b.display_name AS bot_name, b.difficulty FROM tournament_bot_matches bm JOIN users u ON u.id = bm.user_id JOIN tournament_bots b ON b.id = bm.bot_id WHERE bm.tournament_id = $1 ORDER BY bm.round_number, bm.id", [tournamentId])
     ]);
 
     const standings = new Map(
@@ -290,6 +291,15 @@ router.get("/:id", optionalAuth, async (req, res, next) => {
       }
     }
 
+    for (const match of botMatchesResult.rows) {
+      const player = standings.get(String(match.user_id));
+      if (!player || match.status !== "finished") continue;
+      player.played++;
+      if (match.result === "user_win") { player.wins++; player.points += 3; }
+      else if (match.result === "bot_win") player.losses++;
+      else if (match.result === "draw") { player.draws++; player.points++; }
+    }
+
     const sortedStandings = Array.from(standings.values()).sort(
       (first, second) =>
         second.points - first.points ||
@@ -302,7 +312,8 @@ router.get("/:id", optionalAuth, async (req, res, next) => {
       tournament,
       standings: sortedStandings,
       matches: matchesResult.rows,
-      bots: botsResult.rows
+      bots: botsResult.rows,
+      botMatches: botMatchesResult.rows
     });
   } catch (error) {
     return next(error);
@@ -438,12 +449,16 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
     );
 
     const playerIds = playersResult.rows.map((row) => String(row.user_id));
+    const botResult = await client.query("SELECT id FROM tournament_bots WHERE tournament_id = $1 ORDER BY id", [tournamentId]);
+    const botIds = botResult.rows.map((row) => String(row.id));
 
-    if (playerIds.length < 2) {
+    if (playerIds.length + botIds.length < 2) {
       await client.query("ROLLBACK");
-      return res.status(400).json({
-        error: "برای آغاز لیگ دست‌کم دو بازیکن لازم است."
-      });
+      return res.status(400).json({ error: "برای آغاز لیگ دست‌کم دو شرکت‌کننده لازم است." });
+    }
+    if (tournament.format !== "round_robin") {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "در این نسخه فقط قالب دوره‌ای قابل آغاز است؛ قالب حذفی و گروهی هنوز آماده نیست." });
     }
 
     const rounds = createRoundRobinSchedule(playerIds);
@@ -477,6 +492,14 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
       }
     }
 
+    let botMatchCount = 0;
+    for (const userId of playerIds) {
+      for (const botId of botIds) {
+        await client.query("INSERT INTO tournament_bot_matches (tournament_id, round_number, user_id, bot_id) VALUES ($1, 1, $2, $3) ON CONFLICT DO NOTHING", [tournamentId, userId, botId]);
+        botMatchCount++;
+      }
+    }
+
     await client.query(
       `UPDATE tournaments
        SET status = 'in_progress', started_at = NOW()
@@ -489,7 +512,9 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
     return res.json({
       message: "لیگ آغاز شد. برنامه همه دورها ساخته شده است.",
       rounds: rounds.length,
-      matches: matchCount
+      matches: matchCount + botMatchCount,
+      humanMatches: matchCount,
+      botMatches: botMatchCount
     });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
