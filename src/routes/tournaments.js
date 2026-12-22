@@ -477,4 +477,98 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
   }
 });
 
+
+async function ownerAccess(client, tournamentId, userId) {
+  const result = await client.query("SELECT * FROM tournaments WHERE id = $1 FOR UPDATE", [tournamentId]);
+  const tournament = result.rows[0];
+  if (!tournament) return { status: 404, error: "لیگ پیدا نشد." };
+  if (String(tournament.owner_id) !== String(userId)) return { status: 403, error: "فقط سازنده لیگ اجازه مدیریت دارد." };
+  if (tournament.status !== "registration") return { status: 409, error: "پس از شروع لیگ، فهرست اعضا قابل تغییر نیست." };
+  return { tournament };
+}
+
+router.post("/:id/bots", requireAuth, async (req, res, next) => {
+  const tid = parseId(req.params.id), difficulty = Number(req.body?.difficulty || 1);
+  if (!tid || !Number.isInteger(difficulty) || difficulty < 1 || difficulty > 4) return res.status(400).json({ error: "سطح بات باید بین ۱ تا ۴ باشد." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const access = await ownerAccess(client, tid, req.user.id);
+    if (access.error) { await client.query("ROLLBACK"); return res.status(access.status).json({ error: access.error }); }
+    const count = await client.query("SELECT (SELECT COUNT(*) FROM tournament_players WHERE tournament_id=$1)::int + (SELECT COUNT(*) FROM tournament_bots WHERE tournament_id=$1)::int AS count", [tid]);
+    if (count.rows[0].count >= access.tournament.max_players) { await client.query("ROLLBACK"); return res.status(409).json({ error: "ظرفیت لیگ تکمیل است." }); }
+    const bot = await client.query("INSERT INTO tournament_bots (tournament_id, display_name, difficulty) VALUES ($1,$2,$3) RETURNING id, display_name, difficulty", [tid, String(req.body?.displayName || "بات").trim().slice(0,40) || "بات", difficulty]);
+    await client.query("COMMIT");
+    return res.status(201).json({ message: "بات به فهرست لیگ اضافه شد.", bot: bot.rows[0] });
+  } catch (error) { await client.query("ROLLBACK").catch(() => {}); return next(error); }
+  finally { client.release(); }
+});
+
+router.patch("/:id/bots/:botId", requireAuth, async (req, res, next) => {
+  const tid = parseId(req.params.id), bid = parseId(req.params.botId), difficulty = Number(req.body?.difficulty);
+  if (!tid || !bid || !Number.isInteger(difficulty) || difficulty < 1 || difficulty > 4) return res.status(400).json({ error: "شناسه یا سطح بات معتبر نیست." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const access = await ownerAccess(client, tid, req.user.id);
+    if (access.error) { await client.query("ROLLBACK"); return res.status(access.status).json({ error: access.error }); }
+    const result = await client.query("UPDATE tournament_bots SET difficulty=$1 WHERE id=$2 AND tournament_id=$3 RETURNING id,display_name,difficulty", [difficulty,bid,tid]);
+    if (!result.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "بات پیدا نشد." }); }
+    await client.query("COMMIT");
+    return res.json({ message: "درجه سختی بات تغییر کرد.", bot: result.rows[0] });
+  } catch (error) { await client.query("ROLLBACK").catch(() => {}); return next(error); }
+  finally { client.release(); }
+});
+
+router.delete("/:id/bots/:botId", requireAuth, async (req, res, next) => {
+  const tid = parseId(req.params.id), bid = parseId(req.params.botId);
+  if (!tid || !bid) return res.status(400).json({ error: "شناسه نامعتبر است." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const access = await ownerAccess(client, tid, req.user.id);
+    if (access.error) { await client.query("ROLLBACK"); return res.status(access.status).json({ error: access.error }); }
+    await client.query("DELETE FROM tournament_bots WHERE id=$1 AND tournament_id=$2", [bid,tid]);
+    await client.query("COMMIT");
+    return res.json({ message: "بات حذف شد." });
+  } catch (error) { await client.query("ROLLBACK").catch(() => {}); return next(error); }
+  finally { client.release(); }
+});
+
+router.post("/:id/players", requireAuth, async (req, res, next) => {
+  const tid = parseId(req.params.id), username = String(req.body?.username || "").trim();
+  if (!tid || !/^[a-zA-Z0-9_]{3,30}$/.test(username)) return res.status(400).json({ error: "نام کاربری معتبر نیست." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const access = await ownerAccess(client,tid,req.user.id);
+    if (access.error) { await client.query("ROLLBACK"); return res.status(access.status).json({ error: access.error }); }
+    const user = await client.query("SELECT id FROM users WHERE LOWER(username)=LOWER($1) AND is_banned=FALSE", [username]);
+    if (!user.rows[0]) { await client.query("ROLLBACK"); return res.status(404).json({ error: "بازیکن پیدا نشد." }); }
+    const count = await client.query("SELECT (SELECT COUNT(*) FROM tournament_players WHERE tournament_id=$1)::int + (SELECT COUNT(*) FROM tournament_bots WHERE tournament_id=$1)::int AS count", [tid]);
+    if (count.rows[0].count >= access.tournament.max_players) { await client.query("ROLLBACK"); return res.status(409).json({ error: "ظرفیت لیگ تکمیل است." }); }
+    await client.query("INSERT INTO tournament_players(tournament_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING", [tid,user.rows[0].id]);
+    await client.query("COMMIT");
+    return res.status(201).json({ message: "بازیکن اضافه شد." });
+  } catch (error) { await client.query("ROLLBACK").catch(() => {}); return next(error); }
+  finally { client.release(); }
+});
+
+router.delete("/:id/players/:userId", requireAuth, async (req, res, next) => {
+  const tid = parseId(req.params.id), uid = parseId(req.params.userId);
+  if (!tid || !uid) return res.status(400).json({ error: "شناسه نامعتبر است." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const access = await ownerAccess(client,tid,req.user.id);
+    if (access.error) { await client.query("ROLLBACK"); return res.status(access.status).json({ error: access.error }); }
+    if (String(uid) === String(req.user.id)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "سازنده لیگ را نمی‌توان حذف کرد." }); }
+    await client.query("DELETE FROM tournament_players WHERE tournament_id=$1 AND user_id=$2", [tid,uid]);
+    await client.query("COMMIT");
+    return res.json({ message: "بازیکن حذف شد." });
+  } catch (error) { await client.query("ROLLBACK").catch(() => {}); return next(error); }
+  finally { client.release(); }
+});
+
+
 module.exports = router;
