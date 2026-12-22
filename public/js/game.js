@@ -1178,102 +1178,102 @@
     const board = parseFen(currentGame.fen);
     if (board.length !== 8) return;
 
-    boardElement.innerHTML = "";
-
     const flipped = playerColor === "black";
-
     const history = currentGame.history || [];
-    const lastMove = history.length
-      ? history[history.length - 1]
-      : null;
-
+    const lastMove = history.length ? history[history.length - 1] : null;
     const checkedKingSquare = currentGame.isCheck
       ? getCheckedKingSquare(board, normalizeTurn(currentGame.turn))
       : null;
+
+    // Keep the 64 square nodes alive between renders. Rebuilding the whole
+    // board on every selection/move caused image flicker and layout jumps.
+    if (!boardElement._squareNodes) {
+      boardElement._squareNodes = new Map();
+      const fragment = document.createDocumentFragment();
+      for (let displayRow = 0; displayRow < 8; displayRow++) {
+        for (let displayCol = 0; displayCol < 8; displayCol++) {
+          const row = flipped ? 7 - displayRow : displayRow;
+          const col = flipped ? 7 - displayCol : displayCol;
+          const square = squareName(row, col);
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.square = square;
+          button.setAttribute("aria-label", square);
+          button.addEventListener("click", () => selectSquare(square));
+
+          const rankLabel = document.createElement("span");
+          rankLabel.className = "ag-coordinate ag-rank";
+          rankLabel.textContent = square[1];
+          rankLabel.setAttribute("aria-hidden", "true");
+          if (displayCol === 0) button.appendChild(rankLabel);
+
+          const fileLabel = document.createElement("span");
+          fileLabel.className = "ag-coordinate ag-file";
+          fileLabel.textContent = square[0];
+          fileLabel.setAttribute("aria-hidden", "true");
+          if (displayRow === 7) button.appendChild(fileLabel);
+
+          boardElement._squareNodes.set(square, button);
+          fragment.appendChild(button);
+        }
+      }
+      boardElement.appendChild(fragment);
+      boardElement._orientation = flipped ? "black" : "white";
+    } else if (boardElement._orientation !== (flipped ? "black" : "white")) {
+      // Orientation changes only when the player color changes.
+      boardElement._squareNodes.clear();
+      boardElement.replaceChildren();
+      boardElement._orientation = null;
+      return renderBoard();
+    }
 
     for (let displayRow = 0; displayRow < 8; displayRow++) {
       for (let displayCol = 0; displayCol < 8; displayCol++) {
         const row = flipped ? 7 - displayRow : displayRow;
         const col = flipped ? 7 - displayCol : displayCol;
-
         const square = squareName(row, col);
         const piece = board[row]?.[col];
+        const button = boardElement._squareNodes.get(square);
+        if (!button) continue;
 
-        const button = document.createElement("button");
-        button.type = "button";
-
-        button.className =
-          "ag-square " +
-          ((row + col) % 2 === 0 ? "ag-light" : "ag-dark");
-
-        button.dataset.square = square;
-        button.setAttribute("aria-label", square);
-
+        button.className = "ag-square " + ((row + col) % 2 === 0 ? "ag-light" : "ag-dark");
+        if (selectedSquare === square) button.classList.add("ag-selected");
+        if (legalMoves.some((move) => move.to === square)) {
+          button.classList.add(piece ? "ag-capture" : "ag-legal");
+        }
+        if (lastMove && (lastMove.from === square || lastMove.to === square)) {
+          button.classList.add("ag-last");
+        }
         if (checkedKingSquare === square) {
           button.classList.add("ag-king-check");
           if (currentGame.isCheckmate) button.classList.add("ag-king-mate");
         }
 
+        let pieceKey = "";
         if (piece) {
-          const color =
-            piece === piece.toUpperCase() ? "w" : "b";
-
-          const key = color + piece.toLowerCase();
-          const pieceImage = document.createElement("img");
-          pieceImage.className = "ag-piece-image";
-          pieceImage.src = PIECE_ASSET_BASE + (PIECES[key] || "") + ".svg";
-          pieceImage.alt = "";
-          pieceImage.draggable = false;
-          pieceImage.loading = "eager";
-          pieceImage.decoding = "sync";
-          button.appendChild(pieceImage);
-          button.classList.add(
-            color === "w" ? "ag-piece-white" : "ag-piece-black"
-          );
-          button.setAttribute(
-            "aria-label",
-            square + (color === "w" ? " مهره سفید" : " مهره سیاه")
-          );
+          const color = piece === piece.toUpperCase() ? "w" : "b";
+          pieceKey = color + piece.toLowerCase();
+          button.classList.add(color === "w" ? "ag-piece-white" : "ag-piece-black");
+          button.setAttribute("aria-label", square + (color === "w" ? " مهره سفید" : " مهره سیاه"));
+        } else {
+          button.setAttribute("aria-label", square);
         }
 
-        if (displayCol === 0) {
-          const rankLabel = document.createElement("span");
-          rankLabel.className = "ag-coordinate ag-rank";
-          rankLabel.textContent = square[1];
-          rankLabel.setAttribute("aria-hidden", "true");
-          button.appendChild(rankLabel);
+        if (button.dataset.pieceKey !== pieceKey) {
+          const oldImage = button.querySelector(".ag-piece-image");
+          if (oldImage) oldImage.remove();
+          if (pieceKey) {
+            const image = document.createElement("img");
+            image.className = "ag-piece-image";
+            image.src = PIECE_ASSET_BASE + (PIECES[pieceKey] || "") + ".svg";
+            image.alt = "";
+            image.draggable = false;
+            image.loading = "eager";
+            image.decoding = "sync";
+            button.insertBefore(image, button.firstChild);
+          }
+          button.dataset.pieceKey = pieceKey;
         }
-
-        if (displayRow === 7) {
-          const fileLabel = document.createElement("span");
-          fileLabel.className = "ag-coordinate ag-file";
-          fileLabel.textContent = square[0];
-          fileLabel.setAttribute("aria-hidden", "true");
-          button.appendChild(fileLabel);
-        }
-
-        if (selectedSquare === square) {
-          button.classList.add("ag-selected");
-        }
-
-        if (legalMoves.some((move) => move.to === square)) {
-          button.classList.add(
-            piece ? "ag-capture" : "ag-legal"
-          );
-        }
-
-        if (
-          lastMove &&
-          (lastMove.from === square || lastMove.to === square)
-        ) {
-          button.classList.add("ag-last");
-        }
-
-        button.addEventListener("click", () => {
-          selectSquare(square);
-        });
-
-        boardElement.appendChild(button);
       }
     }
   }
