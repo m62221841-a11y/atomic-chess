@@ -1412,3 +1412,36 @@ body.ag-room-active {
     transition: none !important;
   }
 }
+
+.profile-xp-card {
+  display:grid;
+  gap:9px;
+  margin:16px 0;
+  padding:14px;
+  border:1px solid var(--border);
+  border-radius:14px;
+  background:rgba(124,92,220,.08);
+}
+.profile-xp-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.profile-xp-heading strong { color:var(--purple-light); }
+.profile-xp-heading span,.profile-xp-card small { color:var(--muted); font-size:12px; }
+.profile-xp-track { height:9px; overflow:hidden; border-radius:99px; background:var(--surface-2); }
+.profile-xp-track span { display:block; height:100%; width:0; border-radius:inherit; background:var(--purple-light); transition:width .25s ease; }
+.profile-social-actions { display:grid; gap:10px; margin:14px 0; }
+.profile-social-counts { color:var(--muted); font-size:13px; }
+.profile-social-buttons { display:flex; flex-wrap:wrap; gap:8px; }
+.profile-social-actions select { min-width:0; width:100%; }
+.season-standings-list { display:grid; gap:8px; }
+.season-standing-row { display:grid; grid-template-columns:34px minmax(0,1fr) auto; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; }
+.season-standing-rank { color:var(--purple-light); font-weight:800; text-align:center; }
+.season-standing-name { min-width:0; overflow-wrap:anywhere; font-weight:700; }
+.season-standing-meta { color:var(--muted); font-size:12px; text-align:end; }
+.clan-standing-row { grid-template-columns:minmax(0,1fr) auto; }
+@media (max-width:620px) {
+  .profile-xp-heading { align-items:flex-start; flex-direction:column; }
+  .profile-social-buttons { display:grid; grid-template-columns:1fr; }
+  .profile-social-buttons .button { width:100%; }
+  .season-standing-row { grid-template-columns:28px minmax(0,1fr); }
+  .season-standing-meta { grid-column:2; text-align:start; }
+  .season-standings-card,.clan-standings-card { padding:14px; }
+}
