@@ -618,7 +618,7 @@ function registerGameSocket(io) {
         const roomResult = await pool.query("SELECT * FROM rooms WHERE room_code = $1", [roomCode]);
         const room = roomResult.rows[0];
         if (!room) throw new Error("اتاق پیدا نشد.");
-        const gameResult = await pool.query("SELECT * FROM games WHERE room_id = $1 ORDER BY started_at DESC LIMIT 1", [room.id]);
+        const gameResult = await pool.query("SELECT * FROM games WHERE room_id = $1 AND status = 'playing' ORDER BY started_at DESC LIMIT 1", [room.id]);
         const gameRow = gameResult.rows[0];
         if (!gameRow) throw new Error("این مسابقه هنوز شروع نشده است.");
         const chess = loadGame(gameRow.fen, gameRow.pgn);
