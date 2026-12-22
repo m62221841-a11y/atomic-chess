@@ -47,7 +47,7 @@
     }
     standings.forEach((player, index) => {
       const title = player.display_name || player.username;
-      const meta = number(player.points) + " " + t("امتیاز") + " · " +
+      const meta = number(player.points) + " " + t("امتیاز لیگ") + " · " +
         number(player.played) + " " + t("بازی‌ها");
       box.append(makeRow(index + 1, title, meta));
     });
