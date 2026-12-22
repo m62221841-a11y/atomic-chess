@@ -1092,7 +1092,7 @@ function registerGameSocket(io) {
         if (!history.length) throw new Error("حرکتی برای برگشت وجود ندارد.");
         const lastMove = history[history.length - 1];
         const lastMover = lastMove.color === "w" ? "white" : "black";
-        if (lastMover === color) throw new Error("فقط حریف می‌تواند درخواست برگشت حرکت را تأیید کند.");
+        if (lastMover !== color) throw new Error("فقط بازیکنی که آخرین حرکت را انجام داده می‌تواند درخواست برگشت را تأیید کند.");
 
         const clock = getClockSnapshot(gameRow);
         if (clock && getExpiredColor(clock)) throw new Error("زمان یکی از بازیکنان تمام شده است.");
