@@ -318,6 +318,25 @@
               </select>
             </div>
             <div>
+              <label for="tournament-format">نوع برگزاری</label>
+              <select id="tournament-format" name="format">
+                <option value="round_robin">دوره‌ای</option>
+                <option value="single_elimination">حذفی</option>
+                <option value="groups">گروهی</option>
+              </select>
+            </div>
+            <div>
+              <label for="tournament-privacy">دسترسی</label>
+              <select id="tournament-privacy" name="privacy">
+                <option value="public">عمومی</option>
+                <option value="private">خصوصی با کد دعوت</option>
+              </select>
+            </div>
+            <div>
+              <label for="tournament-prize-description">توضیح جایزه (آزمایشی)</label>
+              <input id="tournament-prize-description" name="prizeDescription" maxlength="300" placeholder="مثلاً نشان قهرمانی آزمایشی">
+            </div>
+            <div>
               <label for="tournament-time-control">زمان هر بازی</label>
               <select id="tournament-time-control" name="timeControl">
                 <option value="3+2">۳ دقیقه + ۲ ثانیه</option>
@@ -346,6 +365,27 @@
               <p id="tournament-detail-meta"></p>
             </div>
             <button class="text-button" id="close-tournament-details" type="button">بستن</button>
+          </div>
+          <div id="tournament-owner-tools" class="tournament-create-card hidden">
+            <h4>مدیریت لیگ</h4>
+            <form id="tournament-add-player-form" class="join-room-form">
+              <input id="tournament-add-player-name" type="text" minlength="3" maxlength="30" placeholder="نام کاربری بازیکن">
+              <button class="button button-outline" type="submit">افزودن بازیکن</button>
+            </form>
+            <form id="tournament-invite-player-form" class="join-room-form">
+              <input id="tournament-invite-player-name" type="text" minlength="3" maxlength="30" placeholder="نام کاربری برای دعوت">
+              <button class="button button-outline" type="submit">ارسال دعوت</button>
+            </form>
+            <div class="join-room-form">
+              <select id="tournament-bot-difficulty">
+                <option value="1">بات آسان</option><option value="2">بات متوسط</option>
+                <option value="3">بات سخت</option><option value="4">بات حرفه‌ای</option>
+              </select>
+              <button class="button button-primary" id="tournament-add-bot" type="button">افزودن بات</button>
+            </div>
+            <div id="tournament-roster" class="tournament-matches"></div>
+            <p id="tournament-invite-code" class="tournament-meta"></p>
+            <p class="tournament-meta">بات‌ها فعلاً در فهرست لیگ قابل مدیریت‌اند؛ اجرای مسابقهٔ خودکار بات هنوز فعال نیست.</p>
           </div>
           <h4>جدول امتیازات</h4>
           <div class="tournament-standings" id="tournament-standings"></div>
