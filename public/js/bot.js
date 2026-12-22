@@ -22,6 +22,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
   let botBusy = false;
   let history = [];
   let lastMove = null;
+  let tournamentResultSent = false;
 
   const $ = (id) => document.getElementById(id);
 
@@ -244,6 +245,31 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     overlay.querySelector("[data-home]")?.addEventListener("click", () => { window.location.href = "/"; });
   }
 
+  async function submitTournamentBotResult() {
+    const params = new URLSearchParams(window.location.search);
+    const matchId = params.get("tournamentMatchId");
+    const tournamentId = params.get("tournamentId");
+    if (!matchId || !tournamentId || tournamentResultSent || !game?.isGameOver()) return;
+    tournamentResultSent = true;
+    let result = "draw";
+    if (game.isCheckmate()) result = game.turn() === "b" ? "user_win" : "bot_win";
+    try {
+      const response = await fetch("/api/tournaments/" + encodeURIComponent(tournamentId) + "/bot-matches/" + encodeURIComponent(matchId) + "/result", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ result })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "ثبت نتیجه مسابقه انجام نشد.");
+      const status = $("ac-bot-status");
+      if (status) status.textContent += " · نتیجه لیگ ثبت شد.";
+    } catch (error) {
+      tournamentResultSent = false;
+      window.showToast?.(error.message, "error");
+    }
+  }
+
   function render() {
     const board = $("ac-bot-board");
     if (!board || !game) return;
@@ -307,7 +333,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     $("ac-bot-turn").textContent = status;
     $("ac-bot-moves").textContent = history.length ? history.join("   ") : "هنوز حرکتی انجام نشده.";
     $("ac-bot-level-label").textContent = "سطح: "+level.name;
-    if (game.isGameOver()) showBotResultOverlay();
+    if (game.isGameOver()) { showBotResultOverlay(); submitTournamentBotResult(); }
     else $("ac-bot-result-overlay")?.remove();
   }
 
@@ -384,6 +410,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     history = [];
     lastMove = null;
     botBusy = false;
+    tournamentResultSent = false;
     document.body.classList.add("ac-bot-active");
     const shell = document.querySelector(".app-shell") || document.body;
     let screen = $("ac-bot-screen");
