@@ -194,6 +194,25 @@
     } catch (error) { toast(error.message, "error"); }
   }
 
+  async function loadTournamentInvites(box) {
+    try {
+      const response = await fetch("/api/tournaments/invites/inbox", {credentials:"same-origin"});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) return;
+      const heading = document.createElement("h4"); heading.textContent = "دعوت‌های لیگ"; box.append(heading);
+      const invites = data.invites || [];
+      if (!invites.length) { const empty=document.createElement("p"); empty.textContent="دعوت لیگ جدیدی نداری."; box.append(empty); return; }
+      invites.forEach((invite) => {
+        const row=document.createElement("article"); row.className="tournament-match";
+        const label=document.createElement("strong"); label.textContent=invite.name;
+        const respond=async(action)=>{
+          try { const r=await fetch("/api/tournaments/invites/"+invite.id+"/respond",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}); const payload=await r.json().catch(()=>({})); if(!r.ok)throw new Error(payload.error||"عملیات ناموفق بود."); toast(payload.message,"success"); await loadNotifications(); }
+          catch(error){toast(error.message,"error");}
+        };
+        row.append(label,button("قبول دعوت",()=>respond("accept"),"button button-primary"),button("رد",()=>respond("reject"))); box.append(row);
+      });
+    } catch (error) { /* Keep other notifications visible when invite loading fails. */ }
+  }
   async function loadNotifications() {
     const box = $("social-notifications");
     if (!box || !window.AtomicAuth?.isLoggedIn) return;
@@ -202,13 +221,14 @@
       state.notifications = data.notifications || [];
       box.replaceChildren();
       const unread = state.notifications.filter(x => !x.read_at);
-      if (!state.notifications.length) { box.textContent = "اعلانی نداری."; return; }
+      if (!state.notifications.length) { box.textContent = "اعلانی نداری."; await loadTournamentInvites(box); return; }
       state.notifications.slice(0, 20).forEach(item => {
         const row = document.createElement("article");
         row.className = "tournament-match";
         row.textContent = item.title + " — " + item.body;
         box.append(row);
       });
+      await loadTournamentInvites(box);
       if (unread.length) box.prepend(button("خواندن همه اعلان‌ها", async () => {
         try {
           await request("/notifications/read", { method: "POST", body: {} });
