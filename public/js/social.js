@@ -84,8 +84,9 @@
             });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.error || "ارسال دعوت ناموفق بود.");
-            toast("دعوت بازی برای @" + item.username + " ارسال شد.", "success");
+            toast("دعوت بازی برای @" + item.username + " ارسال شد؛ وارد اتاق می‌شوی.", "success");
             await loadNotifications();
+            window.location.assign("/?room=" + encodeURIComponent(result.roomCode));
           } catch (error) { toast(error.message, "error"); }
         }, "button button-primary");
         row.append(label, invite);
