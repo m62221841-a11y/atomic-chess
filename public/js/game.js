@@ -33,6 +33,7 @@
   let clockSnapshot = null;
   let clockReceivedAt = 0;
   let clockInterval = null;
+  const activeMoveAnimations = new Map();
 
   let localStream = null;
   let voiceJoined = false;
@@ -2648,13 +2649,27 @@
     clockInterval = setInterval(renderClocks, 250);
     renderClocks();
   }
+  function cleanupMoveAnimation(square) {
+    const active = activeMoveAnimations.get(square);
+    if (!active) return;
+    activeMoveAnimations.delete(square);
+    try { active.animation.cancel(); } catch {}
+    active.clone.remove();
+    if (active.destination?.isConnected) active.destination.style.opacity = "";
+  }
+
   function animateRenderedMove(movingPiece) {
     const board = $("ag-board");
     const destination = board?.querySelector('[data-square="' + movingPiece.to + '"] .ag-piece-image');
     if (!destination || !movingPiece.image) return;
 
+    // If the same piece moves again before its previous animation ends,
+    // continue from the clone's actual on-screen position rather than the
+    // hidden image underneath it.
+    cleanupMoveAnimation(movingPiece.to);
     const endRect = destination.getBoundingClientRect();
     const clone = movingPiece.image;
+    clone.style.opacity = "1";
     Object.assign(clone.style, {
       position: "fixed",
       left: movingPiece.rect.left + "px",
@@ -2678,16 +2693,19 @@
         { transform: "translate(" + dx + "px, " + dy + "px) scale(" +
           (endRect.width / movingPiece.rect.width) + ")" }
       ],
-      { duration: 380, easing: "cubic-bezier(.22,.75,.18,1)", fill: "both" }
+      { duration: 300, easing: "cubic-bezier(.2,.72,.22,1)", fill: "both" }
     );
-    animation.onfinish = () => {
+    const record = { clone, destination, animation };
+    activeMoveAnimations.set(movingPiece.to, record);
+    const cleanup = () => {
+      if (activeMoveAnimations.get(movingPiece.to) === record) {
+        activeMoveAnimations.delete(movingPiece.to);
+      }
       clone.remove();
-      destination.style.opacity = "";
+      if (destination.isConnected) destination.style.opacity = "";
     };
-    animation.oncancel = () => {
-      clone.remove();
-      destination.style.opacity = "";
-    };
+    animation.onfinish = cleanup;
+    animation.oncancel = cleanup;
   }
 
   // =========================================
@@ -2700,9 +2718,12 @@
     const previousGame = currentGame;
     let movingPiece = null;
     if (move?.from && move?.to && $("ag-board")) {
-      const sourceImage = $("ag-board").querySelector('[data-square="' + move.from + '"] .ag-piece-image');
+      const activeSource = activeMoveAnimations.get(move.from);
+      const sourceImage = activeSource?.clone ||
+        $("ag-board").querySelector('[data-square="' + move.from + '"] .ag-piece-image');
       if (sourceImage && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         movingPiece = { image: sourceImage.cloneNode(true), rect: sourceImage.getBoundingClientRect(), to: move.to };
+        if (activeSource) cleanupMoveAnimation(move.from);
       }
     }
     const isNewTurn = previousGame && state.turn !== previousGame.turn;
@@ -2923,6 +2944,33 @@
         }
       });
       actions.append(rematch);
+    }
+    if (!isSpectator && currentGame?.pgn) {
+      const copyPgn = document.createElement("button");
+      copyPgn.type = "button";
+      copyPgn.className = "ag-result-secondary";
+      copyPgn.textContent = "کپی PGN";
+      copyPgn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(currentGame.pgn);
+          copyPgn.textContent = "کپی شد";
+          showInfo("PGN بازی کپی شد.");
+        } catch {
+          const field = document.createElement("textarea");
+          field.value = currentGame.pgn;
+          field.style.position = "fixed";
+          field.style.opacity = "0";
+          document.body.appendChild(field);
+          field.select();
+          const copied = document.execCommand("copy");
+          field.remove();
+          if (copied) {
+            copyPgn.textContent = "کپی شد";
+            showInfo("PGN بازی کپی شد.");
+          } else showError("کپی PGN انجام نشد.");
+        }
+      });
+      actions.append(copyPgn);
     }
     actions.append(home, close);
     card.append(symbol, heading, message, detail, actions);
