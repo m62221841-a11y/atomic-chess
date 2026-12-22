@@ -227,6 +227,7 @@ router.get("/:id", optionalAuth, async (req, res, next) => {
         `SELECT
            tm.id,
            tm.round_number,
+           tm.group_number,
            tm.status,
            tm.result,
            tm.winner_id,
@@ -452,20 +453,38 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
     const botResult = await client.query("SELECT id FROM tournament_bots WHERE tournament_id = $1 ORDER BY id", [tournamentId]);
     const botIds = botResult.rows.map((row) => String(row.id));
 
-    if (playerIds.length + botIds.length < 2) {
+    if (playerIds.length < 1 || playerIds.length + botIds.length < 2) {
       await client.query("ROLLBACK");
-      return res.status(400).json({ error: "برای آغاز لیگ دست‌کم دو شرکت‌کننده لازم است." });
-    }
-    if (tournament.format !== "round_robin") {
-      await client.query("ROLLBACK");
-      return res.status(400).json({ error: "در این نسخه فقط قالب دوره‌ای قابل آغاز است؛ قالب حذفی و گروهی هنوز آماده نیست." });
+      return res.status(400).json({ error: "برای آغاز لیگ دست‌کم یک بازیکن انسانی و دو شرکت‌کننده لازم است." });
     }
 
-    const rounds = createRoundRobinSchedule(playerIds);
+    let scheduledRounds = [];
+    if (tournament.format === "round_robin") {
+      scheduledRounds = createRoundRobinSchedule(playerIds).map((matches) => matches.map((match) => ({ ...match, groupNumber: null })));
+    } else if (tournament.format === "groups") {
+      const groups = [];
+      for (let i = 0; i < playerIds.length; i += 4) groups.push(playerIds.slice(i, i + 4));
+      const groupSchedules = groups.map((group) => createRoundRobinSchedule(group));
+      const roundCount = Math.max(0, ...groupSchedules.map((schedule) => schedule.length));
+      for (let round = 0; round < roundCount; round++) {
+        const matches = [];
+        groupSchedules.forEach((schedule, index) => (schedule[round] || []).forEach((match) => matches.push({ ...match, groupNumber: index + 1 })));
+        scheduledRounds.push(matches);
+      }
+    } else if (tournament.format === "single_elimination") {
+      if (playerIds.length < 2 || playerIds.length % 2 !== 0) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "برای شروع مرحله حذفی باید تعداد بازیکنان انسانی زوج و حداقل ۲ نفر باشد." });
+      }
+      const firstRound = [];
+      for (let i = 0; i < playerIds.length; i += 2) firstRound.push({ whitePlayerId: playerIds[i], blackPlayerId: playerIds[i + 1], groupNumber: null });
+      scheduledRounds = [firstRound];
+    }
+
     let matchCount = 0;
 
-    for (let roundIndex = 0; roundIndex < rounds.length; roundIndex++) {
-      for (const match of rounds[roundIndex]) {
+    for (let roundIndex = 0; roundIndex < scheduledRounds.length; roundIndex++) {
+      for (const match of scheduledRounds[roundIndex]) {
         const room = await insertTournamentRoom(
           client,
           tournament,
@@ -476,15 +495,16 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
         await client.query(
           `INSERT INTO tournament_matches (
              tournament_id, round_number, room_id,
-             white_player_id, black_player_id
+             white_player_id, black_player_id, group_number
            )
-           VALUES ($1, $2, $3, $4, $5)`,
+           VALUES ($1, $2, $3, $4, $5, $6)`,
           [
             tournamentId,
             roundIndex + 1,
             room.id,
             match.whitePlayerId,
-            match.blackPlayerId
+            match.blackPlayerId,
+            match.groupNumber
           ]
         );
 
