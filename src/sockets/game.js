@@ -839,6 +839,12 @@ function registerGameSocket(io) {
           throw new Error("این بازی در حال اجرا نیست.");
         }
 
+        const pendingTakeback = takebackOffers.get(roomCode);
+        if (pendingTakeback && Date.now() - pendingTakeback.createdAt < 30000) {
+          throw new Error("تا مشخص شدن پاسخ درخواست برگشت حرکت، حرکت جدید انجام نمی‌شود.");
+        }
+        if (pendingTakeback) takebackOffers.delete(roomCode);
+
         const color = getPlayerColor(room, userId);
 
         if (!color) {
@@ -981,6 +987,7 @@ function registerGameSocket(io) {
         transactionStarted = false;
 
         drawOffers.delete(roomCode);
+        takebackOffers.delete(roomCode);
 
         const update = {
           move: moveResult.move,
@@ -1264,6 +1271,8 @@ function registerGameSocket(io) {
         if (room.status !== "playing") {
           throw new Error("این بازی در حال اجرا نیست.");
         }
+
+        takebackOffers.delete(roomCode);
 
         const result = getOutcomeForResignation(color);
 
