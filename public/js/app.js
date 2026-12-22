@@ -473,6 +473,10 @@
   async function loadLiveGames() {
     const container = $("#live-games-list");
     if (!container) return;
+    if (!window.AtomicAuth?.isLoggedIn) {
+      container.textContent = "برای تماشای مسابقات زنده، ابتدا وارد حساب کاربری شو.";
+      return;
+    }
     container.textContent = "در حال دریافت مسابقات زنده...";
     try {
       const data = await apiRequest("/rooms/live");
