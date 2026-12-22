@@ -62,13 +62,17 @@ router.get("/", optionalAuth, async (req, res, next) => {
          t.status,
          t.time_control,
          t.max_players,
+         t.format,
+         t.is_private,
+         t.demo_entry_amount,
+         t.prize_description,
          t.created_at,
          t.started_at,
          t.completed_at,
          t.owner_id,
          u.username AS owner_username,
          u.display_name AS owner_display_name,
-         COUNT(tp.user_id)::INTEGER AS participant_count
+         (COUNT(tp.user_id) + (SELECT COUNT(*) FROM tournament_bots tb WHERE tb.tournament_id = t.id))::INTEGER AS participant_count
        FROM tournaments t
        JOIN users u ON u.id = t.owner_id
        LEFT JOIN tournament_players tp ON tp.tournament_id = t.id
@@ -189,7 +193,7 @@ router.get("/:id", optionalAuth, async (req, res, next) => {
          t.*,
          u.username AS owner_username,
          u.display_name AS owner_display_name,
-         COUNT(tp.user_id)::INTEGER AS participant_count
+         (COUNT(tp.user_id) + (SELECT COUNT(*) FROM tournament_bots tb WHERE tb.tournament_id = t.id))::INTEGER AS participant_count
        FROM tournaments t
        JOIN users u ON u.id = t.owner_id
        LEFT JOIN tournament_players tp ON tp.tournament_id = t.id
@@ -374,9 +378,7 @@ router.post("/:id/join", requireAuth, async (req, res, next) => {
     }
 
     const countResult = await client.query(
-      `SELECT COUNT(*)::INTEGER AS count
-       FROM tournament_players
-       WHERE tournament_id = $1`,
+      "SELECT (SELECT COUNT(*) FROM tournament_players WHERE tournament_id = $1)::int + (SELECT COUNT(*) FROM tournament_bots WHERE tournament_id = $1)::int AS count",
       [tournamentId]
     );
 
