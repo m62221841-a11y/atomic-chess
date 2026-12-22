@@ -75,6 +75,8 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
         .ac-bot-head { padding:12px; }
         .ac-bot-panel { padding:12px; }
         .ac-bot-moves { max-height:110px; }
+
+      }
       /* Match the shared live-room purple theme in bot and tournament-bot games.
          Board-square colors, piece artwork, and control geometry remain unchanged. */
       body.ac-bot-active {
@@ -126,7 +128,6 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
         color:#c5aaff;
         background:rgba(148,101,255,.13);
         border-color:rgba(148,101,255,.35);
-      }
       }
     `;
     document.head.appendChild(style);
