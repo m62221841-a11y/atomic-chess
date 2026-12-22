@@ -65,6 +65,8 @@ router.get("/", optionalAuth, async (req, res, next) => {
          t.format,
          t.is_private,
          t.demo_entry_amount,
+         t.entry_amount,
+         t.prize_amount,
          t.prize_description,
          t.created_at,
          t.started_at,
@@ -77,6 +79,7 @@ router.get("/", optionalAuth, async (req, res, next) => {
        JOIN users u ON u.id = t.owner_id
        LEFT JOIN tournament_players tp ON tp.tournament_id = t.id
        WHERE t.status <> 'cancelled'
+         AND t.category = $2
          AND (t.is_private = FALSE OR t.owner_id = $1 OR EXISTS (SELECT 1 FROM tournament_players mine WHERE mine.tournament_id = t.id AND mine.user_id = $1))
        GROUP BY t.id, u.username, u.display_name
        ORDER BY
@@ -87,7 +90,7 @@ router.get("/", optionalAuth, async (req, res, next) => {
          END,
          t.created_at DESC
        LIMIT 50`,
-      [req.user?.id || null]
+      [req.user?.id || null, req.query?.type === "competition" ? "competition" : "league"]
     );
 
     return res.json({ tournaments: result.rows });
@@ -105,7 +108,9 @@ router.post("/", requireAuth, async (req, res, next) => {
   const format = ["round_robin", "single_elimination", "groups"].includes(req.body?.format) ? req.body.format : "round_robin";
   const isPrivate = req.body?.isPrivate === true;
   const inviteCode = isPrivate ? crypto.randomBytes(5).toString("hex").toUpperCase() : null;
-  const demoEntryAmount = Number(req.body?.demoEntryAmount || 0);
+  const category = req.body?.category === "competition" ? "competition" : "league";
+  const demoEntryAmount = category === "competition" ? Number(req.body?.entryAmount || 0) : 0;
+  const prizeAmount = category === "competition" ? Number(req.body?.prizeAmount || 0) : 0;
 
   if (name.length < 3 || name.length > 60) {
     return res.status(400).json({
@@ -125,7 +130,7 @@ router.post("/", requireAuth, async (req, res, next) => {
     });
   }
 
-  if (!Number.isInteger(demoEntryAmount) || demoEntryAmount < 0 || demoEntryAmount > 1000000) {
+  if (!Number.isInteger(demoEntryAmount) || demoEntryAmount < 0 || demoEntryAmount > 100000000 || !Number.isInteger(prizeAmount) || prizeAmount < 0 || prizeAmount > 1000000000) {
     return res.status(400).json({ error: "مبلغ ورودی آزمایشی باید بین صفر تا یک میلیون تومان باشد." });
   }
 
@@ -143,12 +148,12 @@ router.post("/", requireAuth, async (req, res, next) => {
     const created = await client.query(
       `INSERT INTO tournaments (
          name, description, owner_id, time_control, max_players,
-         format, is_private, invite_code, demo_entry_amount, prize_description, payments_enabled
+         format, is_private, invite_code, demo_entry_amount, entry_amount, prize_amount, prize_description, payments_enabled, category
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, FALSE, $13)
        RETURNING id, name, description, owner_id, status,
                  time_control, max_players, format, is_private, invite_code,
-                 demo_entry_amount, prize_description, payments_enabled, created_at`,
+                 demo_entry_amount, entry_amount, prize_amount, prize_description, payments_enabled, category, created_at`,
       [
         name,
         description || null,
@@ -159,7 +164,10 @@ router.post("/", requireAuth, async (req, res, next) => {
         isPrivate,
         inviteCode,
         demoEntryAmount,
-        String(req.body?.prizeDescription || "").trim().slice(0, 300)
+        demoEntryAmount,
+        prizeAmount,
+        String(req.body?.prizeDescription || "").trim().slice(0, 300),
+        category
       ]
     );
 
