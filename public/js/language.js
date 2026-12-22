@@ -61,7 +61,31 @@ const dict = {
 "۸":"8",
 "۱۰":"10",
 "دقیقه":"min",
-"ثانیه":"sec"
+"ثانیه":"sec",
+"امتیاز تجربه":"Experience points","سطح ":"Level "," XP تا سطح بعدی":" XP to next level",
+"دنبال کردن":"Follow","لغو دنبال‌کردن":"Unfollow","مسدود کردن":"Block","رفع مسدودی":"Unblock","گزارش بازیکن":"Report player",
+"دنبال‌کنندگان: ":"Followers: ","دنبال‌شده‌ها: ":"Following: ",
+"آیا این بازیکن را مسدود می‌کنی؟":"Block this player?","مسدودسازی این بازیکن برداشته شود؟":"Unblock this player?",
+"جزئیات گزارش را بنویس (اختیاری):":"Describe the issue (optional):",
+"گزارش ثبت شد و برای بررسی نگهداری می‌شود.":"Report saved for review.",
+"بازیکن مسدود شد.":"Player blocked.","مسدودسازی برداشته شد.":"Block removed.",
+"بازیکن دنبال شد.":"Player followed.","دنبال‌کردن لغو شد.":"Unfollowed.",
+"نمی‌توانی خودت را دنبال کنی.":"You cannot follow yourself.",
+"به‌دلیل تنظیمات مسدودسازی امکان دنبال‌کردن وجود ندارد.":"Following is unavailable because of block settings.",
+"نمی‌توانی خودت را مسدود کنی.":"You cannot block yourself.",
+"دریافت اطلاعات اجتماعی ناموفق بود.":"Could not load social information.",
+"ثبت گزارش ناموفق بود.":"Could not submit report.",
+"رتبه‌بندی فصل جاری":"Current season standings","در حال دریافت جدول فصل...":"Loading seasonal standings...",
+"هنوز امتیازی در این فصل ثبت نشده است.":"No points have been recorded this season yet.",
+"رقابت کلن‌ها":"Club competition","در حال دریافت رتبه‌بندی کلن‌ها...":"Loading club standings...",
+"رتبه‌بندی کلن‌ها هنوز موجود نیست.":"No club standings yet.",
+"میانگین امتیاز: ":"Average rating: ","اعضا: ":"Members: ","بردها: ":"Wins: ",
+"ساخت جام Atomic":"Create Atomic Cup","جام Atomic":"Atomic Cup",
+"ثبت‌نام رایگان":"Join for free","ثبت‌نام با موفقیت انجام شد.":"Registration completed.",
+"رفتار آزاردهنده":"Harassment","تقلب":"Cheating","هرزنامه":"Spam","محتوای نامناسب":"Inappropriate content","سایر":"Other","دلیل گزارش":"Report reason",
+"مسدودسازی این بازیکن برداشته شود؟":"Unblock this player?",
+"این ارتباط به‌دلیل تنظیمات مسدودسازی امکان‌پذیر نیست.":"This connection is unavailable due to block settings.",
+"این بازیکن پیدا نشد.":"Player not found."
 };
 const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]));
 const textOriginal = new WeakMap(), attrOriginal = new WeakMap();
