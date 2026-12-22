@@ -20,6 +20,7 @@ const {
 } = require("../services/clock");
 
 const drawOffers = new Map();
+const takebackOffers = new Map();
 const ELO_K_FACTOR = 32;
 
 // -----------------------------
@@ -1007,6 +1008,123 @@ function registerGameSocket(io) {
           success: false,
           message: error.message || "ثبت حرکت انجام نشد."
         });
+      } finally {
+        client?.release();
+      }
+    });
+
+    // -----------------------------
+    // Request / respond to a takeback
+    // -----------------------------
+    socket.on("game:request-takeback", async (payload = {}, callback) => {
+      try {
+        const roomCode = normalizeCode(payload.roomCode);
+        const { room, color } = await getRoomAndPlayer(roomCode, userId);
+        if (room.status !== "playing") throw new Error("این بازی در حال اجرا نیست.");
+
+        const existing = takebackOffers.get(roomCode);
+        if (existing && Date.now() - existing.createdAt < 30000) {
+          throw new Error("یک درخواست برگشت حرکت در حال بررسی است.");
+        }
+        takebackOffers.delete(roomCode);
+
+        const active = await pool.query(
+          "SELECT * FROM games WHERE room_id=$1 AND status='playing' ORDER BY started_at DESC LIMIT 1",
+          [room.id]
+        );
+        const row = active.rows[0];
+        if (!row) throw new Error("بازی فعالی پیدا نشد.");
+
+        const chess = loadGame(row.fen, row.pgn);
+        const history = chess.history({ verbose: true });
+        if (!history.length) throw new Error("هنوز حرکتی وجود ندارد که برگردانده شود.");
+        const lastMover = history[history.length - 1].color === "w" ? "white" : "black";
+        if (lastMover === color) throw new Error("درخواست برگشت حرکت حریف را فقط پس از حرکت او می‌توانی بفرستی.");
+
+        takebackOffers.set(roomCode, { requestedBy: String(userId), requestedColor: color, createdAt: Date.now() });
+        socket.to(getGameRoom(roomCode)).emit("game:takeback-offered", { userId, color });
+        reply(callback, { success: true });
+      } catch (error) {
+        reply(callback, { success: false, message: error.message || "ارسال درخواست برگشت حرکت ناموفق بود." });
+      }
+    });
+
+    socket.on("game:respond-takeback", async (payload = {}, callback) => {
+      let client;
+      try {
+        const roomCode = normalizeCode(payload.roomCode);
+        const offer = takebackOffers.get(roomCode);
+        if (!offer || Date.now() - offer.createdAt >= 30000) {
+          takebackOffers.delete(roomCode);
+          throw new Error("درخواست برگشت حرکت منقضی شده است.");
+        }
+        const { room, color } = await getRoomAndPlayer(roomCode, userId);
+        if (String(offer.requestedBy) === String(userId)) throw new Error("نمی‌توانی به درخواست خودت پاسخ بدهی.");
+        if (payload.accept !== true) {
+          takebackOffers.delete(roomCode);
+          io.to(getGameRoom(roomCode)).emit("game:takeback-declined", { userId });
+          reply(callback, { success: true, accepted: false });
+          return;
+        }
+
+        client = await pool.connect();
+        await client.query("BEGIN");
+        const lockedRoomResult = await client.query("SELECT * FROM rooms WHERE id=$1 FOR UPDATE", [room.id]);
+        const lockedRoom = lockedRoomResult.rows[0];
+        if (!lockedRoom || lockedRoom.status !== "playing") throw new Error("این بازی دیگر فعال نیست.");
+
+        const gameResult = await client.query(
+          "SELECT * FROM games WHERE room_id=$1 AND status='playing' ORDER BY started_at DESC LIMIT 1 FOR UPDATE",
+          [room.id]
+        );
+        const gameRow = gameResult.rows[0];
+        if (!gameRow) throw new Error("بازی فعالی پیدا نشد.");
+
+        const chess = loadGame(gameRow.fen, gameRow.pgn);
+        const history = chess.history({ verbose: true });
+        if (!history.length) throw new Error("حرکتی برای برگشت وجود ندارد.");
+        const lastMove = history[history.length - 1];
+        const lastMover = lastMove.color === "w" ? "white" : "black";
+        if (lastMover === color) throw new Error("فقط حریف می‌تواند درخواست برگشت حرکت را تأیید کند.");
+
+        const clock = getClockSnapshot(gameRow);
+        if (clock && getExpiredColor(clock)) throw new Error("زمان یکی از بازیکنان تمام شده است.");
+        const undone = chess.undo();
+        if (!undone) throw new Error("برگرداندن حرکت ممکن نشد.");
+
+        let whiteMs = clock?.whiteMs ?? gameRow.white_time_ms;
+        let blackMs = clock?.blackMs ?? gameRow.black_time_ms;
+        if (clock) {
+          if (lastMove.color === "w") whiteMs = Math.max(0, whiteMs - clock.incrementMs);
+          else blackMs = Math.max(0, blackMs - clock.incrementMs);
+        }
+        const state = getGameState(chess);
+        if (clock) {
+          state.clock = {
+            whiteMs, blackMs, incrementMs: clock.incrementMs,
+            turn: chess.turn() === "w" ? "white" : "black",
+            running: true
+          };
+        }
+
+        await client.query(
+          "DELETE FROM game_moves WHERE game_id=$1 AND move_number=(SELECT MAX(move_number) FROM game_moves WHERE game_id=$1)",
+          [gameRow.id]
+        );
+        await client.query(
+          "UPDATE games SET fen=$1, pgn=$2, turn=$3, white_time_ms=$4, black_time_ms=$5, last_move_at=NOW() WHERE id=$6",
+          [state.fen, state.pgn, chess.turn(), whiteMs, blackMs, gameRow.id]
+        );
+        await client.query("COMMIT");
+        takebackOffers.delete(roomCode);
+
+        const update = { game: state, takeback: true };
+        io.to(getGameRoom(roomCode)).emit("game:updated", update);
+        io.to(getGameRoom(roomCode)).emit("game:takeback-accepted", { userId });
+        reply(callback, { success: true, accepted: true, ...update });
+      } catch (error) {
+        if (client) await client.query("ROLLBACK").catch(() => {});
+        reply(callback, { success: false, message: error.message || "برگرداندن حرکت ناموفق بود." });
       } finally {
         client?.release();
       }
