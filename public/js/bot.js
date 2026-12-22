@@ -62,6 +62,10 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       .ac-bot-modal[hidden] { display:none; }
       .ac-bot-modal-card { width:min(420px,100%); background:#10243d; border:1px solid rgba(215,173,72,.4); border-radius:18px; padding:22px; color:#f5f7fb; }
       .ac-bot-modal-card h2 { color:#f0cf79; margin-bottom:8px; }
+      .ac-bot-result-card { text-align:center; border-color:rgba(240,207,121,.5); box-shadow:0 25px 90px rgba(0,0,0,.5); }
+      .ac-bot-result-card h2 { font-size:clamp(30px,7vw,42px); font-weight:950; }
+      .ac-bot-result-card .ac-bot-result-symbol { width:76px; height:76px; display:grid; place-items:center; margin:0 auto 14px; border-radius:50%; font-size:38px; color:#f0cf79; background:rgba(215,173,72,.13); border:1px solid rgba(240,207,121,.35); }
+      .ac-bot-result-card .ac-bot-actions { justify-content:center; }
       .ac-bot-modal-card p { color:#a8b5c8; font-size:13px; margin-bottom:14px; }
       @media(max-width:760px) {
         .ac-bot-layout { grid-template-columns:1fr; }
@@ -212,6 +216,34 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     return "";
   }
 
+
+  function showBotResultOverlay() {
+    const result = game.isCheckmate() ? (game.turn() === "w" ? "loss" : "win") : "draw";
+    const title = result === "win" ? "پیروزی!" : result === "loss" ? "باختی!" : "بازی مساوی شد";
+    const detail = finishText();
+    let overlay = $("ac-bot-result-overlay");
+    if (overlay) return;
+    overlay = document.createElement("div");
+    overlay.id = "ac-bot-result-overlay";
+    overlay.className = "ac-bot-modal";
+    overlay.innerHTML = `
+      <section class="ac-bot-modal-card ac-bot-result-card" role="dialog" aria-modal="true">
+        <div class="ac-bot-result-symbol">${result === "win" ? "♛" : result === "loss" ? "♟" : "½"}</div>
+        <h2>${title}</h2>
+        <p>${detail}</p>
+        <div class="ac-bot-actions">
+          <button type="button" class="ac-bot-primary" data-restart>بازی دوباره</button>
+          <button type="button" data-home>بازگشت به خانه</button>
+        </div>
+      </section>`;
+    document.body.appendChild(overlay);
+    overlay.querySelector("[data-restart]")?.addEventListener("click", () => {
+      game.reset(); history = []; selected = null; lastMove = null; botBusy = false;
+      overlay.remove(); render();
+    });
+    overlay.querySelector("[data-home]")?.addEventListener("click", () => { window.location.href = "/"; });
+  }
+
   function render() {
     const board = $("ac-bot-board");
     if (!board || !game) return;
@@ -275,6 +307,8 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     $("ac-bot-turn").textContent = status;
     $("ac-bot-moves").textContent = history.length ? history.join("   ") : "هنوز حرکتی انجام نشده.";
     $("ac-bot-level-label").textContent = "سطح: "+level.name;
+    if (game.isGameOver()) showBotResultOverlay();
+    else $("ac-bot-result-overlay")?.remove();
   }
 
   function annotateBotMove(beforeFen, afterFen, move, historyIndex) {
