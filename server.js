@@ -21,6 +21,7 @@ const roomRoutes = require("./src/routes/rooms");
 const userRoutes = require("./src/routes/users");
 const tournamentRoutes = require("./src/routes/tournaments");
 const socialRoutes = require("./src/routes/social");
+const demoPaymentRoutes = require("./src/routes/demo-payments");
 const { requireAuth } = require("./src/middleware/auth");
 
 const { registerGameSocket, checkExpiredGames } = require("./src/sockets/game");
@@ -253,6 +254,7 @@ app.use("/api/rooms", roomRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/tournaments", tournamentRoutes);
 app.use("/api/social", socialRoutes);
+app.use("/api/demo-payments", demoPaymentRoutes);
 
 // Serve the locally installed single-threaded Stockfish WASM engine.
 app.use(
