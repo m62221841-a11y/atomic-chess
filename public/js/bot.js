@@ -500,8 +500,9 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     render();
     window.setTimeout(() => {
       const move = chooseBotMove();
+      let movingVisual = null;
       if (move) {
-        const movingVisual = captureBotPiece(move.from);
+        movingVisual = captureBotPiece(move.from);
         const beforeFen = game.fen();
         const played = game.move({from:move.from,to:move.to,promotion:move.promotion||"q"});
         if (played) {
