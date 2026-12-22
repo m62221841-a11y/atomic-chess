@@ -119,4 +119,20 @@ CREATE TABLE IF NOT EXISTS tournament_invites (
 CREATE INDEX IF NOT EXISTS tournament_invites_user_idx
   ON tournament_invites(invited_user_id, status, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS tournament_bot_matches (
+  id BIGSERIAL PRIMARY KEY,
+  tournament_id BIGINT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+  round_number SMALLINT NOT NULL DEFAULT 1 CHECK (round_number > 0),
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  bot_id BIGINT NOT NULL REFERENCES tournament_bots(id) ON DELETE CASCADE,
+  status VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'finished')),
+  result VARCHAR(12) CHECK (result IS NULL OR result IN ('user_win', 'bot_win', 'draw')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finished_at TIMESTAMPTZ,
+  UNIQUE (tournament_id, user_id, bot_id)
+);
+CREATE INDEX IF NOT EXISTS tournament_bot_matches_tournament_idx
+  ON tournament_bot_matches(tournament_id, status, round_number);
+
+
 COMMIT;
