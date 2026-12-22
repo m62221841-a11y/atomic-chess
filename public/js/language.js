@@ -87,7 +87,8 @@ const dict = {
 "برای این بازیکن به‌تازگی گزارشی فرستاده‌ای.":"You recently reported this player.",
 "دریافت جدول فصل ناموفق بود.":"Could not load seasonal standings.",
 "دریافت رتبه‌بندی کلن‌ها ناموفق بود.":"Could not load club standings.",
-"این بازیکن پیدا نشد.":"Player not found."
+"این بازیکن پیدا نشد.":"Player not found.",
+"برای این تورنمنت از مسیر ثبت‌نام آزمایشی استفاده کن.":"Use the demo registration flow for this competition."
 };
 const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]));
 const textOriginal = new WeakMap(), attrOriginal = new WeakMap();
