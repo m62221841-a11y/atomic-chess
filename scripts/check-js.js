@@ -19,7 +19,7 @@ function collect(directory) {
 collect(process.cwd());
 
 for (const file of files) {
-  const normalized = file.split(path.sep).join("/");
+  const normalized = path.relative(process.cwd(), file).split(path.sep).join("/");
   const isBrowserModule = normalized.startsWith("public/js/");
   const args = isBrowserModule
     ? ["--input-type=module", "--check"]
