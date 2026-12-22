@@ -75,7 +75,7 @@ const dict = {
 "نمی‌توانی خودت را مسدود کنی.":"You cannot block yourself.",
 "دریافت اطلاعات اجتماعی ناموفق بود.":"Could not load social information.",
 "ثبت گزارش ناموفق بود.":"Could not submit report.",
-"رتبه‌بندی فصل جاری":"Current season standings","در حال دریافت جدول فصل...":"Loading seasonal standings...",
+"رتبه‌بندی فصل جاری":"Current season standings","در حال دریافت جدول فصل...":"Loading seasonal standings...","فصل ":"Season ","امتیاز لیگ":"League points",
 "هنوز امتیازی در این فصل ثبت نشده است.":"No points have been recorded this season yet.",
 "رقابت کلن‌ها":"Club competition","در حال دریافت رتبه‌بندی کلن‌ها...":"Loading club standings...",
 "رتبه‌بندی کلن‌ها هنوز موجود نیست.":"No club standings yet.",
@@ -83,8 +83,10 @@ const dict = {
 "ساخت جام Atomic":"Create Atomic Cup","جام Atomic":"Atomic Cup",
 "ثبت‌نام رایگان":"Join for free","ثبت‌نام با موفقیت انجام شد.":"Registration completed.",
 "رفتار آزاردهنده":"Harassment","تقلب":"Cheating","هرزنامه":"Spam","محتوای نامناسب":"Inappropriate content","سایر":"Other","دلیل گزارش":"Report reason",
-"مسدودسازی این بازیکن برداشته شود؟":"Unblock this player?",
 "این ارتباط به‌دلیل تنظیمات مسدودسازی امکان‌پذیر نیست.":"This connection is unavailable due to block settings.",
+"برای این بازیکن به‌تازگی گزارشی فرستاده‌ای.":"You recently reported this player.",
+"دریافت جدول فصل ناموفق بود.":"Could not load seasonal standings.",
+"دریافت رتبه‌بندی کلن‌ها ناموفق بود.":"Could not load club standings.",
 "این بازیکن پیدا نشد.":"Player not found."
 };
 const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]));
