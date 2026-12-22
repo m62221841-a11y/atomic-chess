@@ -20,6 +20,8 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
   let level = levels[0];
   let selected = null;
   let botBusy = false;
+  let botTimer = null;
+  let botTurnToken = 0;
   let history = [];
   let lastMove = null;
   let tournamentResultSent = false;
@@ -525,14 +527,33 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     render();
   }
 
+  function cancelBotTurn() {
+    botTurnToken++;
+    if (botTimer !== null) {
+      window.clearTimeout(botTimer);
+      botTimer = null;
+    }
+    botBusy = false;
+  }
+
   function playBot() {
-    if (botBusy || game.isGameOver() || game.turn()!=="b") return;
+    if (botBusy || !game || game.isGameOver() || game.turn()!=="b") return;
     botBusy = true;
+    const turnToken = ++botTurnToken;
     render();
-    window.setTimeout(() => {
+    botTimer = window.setTimeout(() => {
+      botTimer = null;
+      // Ignore a delayed search if the player restarted or undid the turn.
+      if (turnToken !== botTurnToken || !botBusy || game.isGameOver() || game.turn() !== "b") {
+        if (turnToken === botTurnToken) {
+          botBusy = false;
+          render();
+        }
+        return;
+      }
       const move = chooseBotMove();
       let movingVisual = null;
-      if (move) {
+      if (move && turnToken === botTurnToken && !game.isGameOver() && game.turn() === "b") {
         movingVisual = captureBotPiece(move.from);
         const beforeFen = game.fen();
         const played = game.move({from:move.from,to:move.to,promotion:move.promotion||"q"});
@@ -543,6 +564,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
           annotateBotMove(beforeFen, afterFen, played, history.length - 1);
         }
       }
+      if (turnToken !== botTurnToken) return;
       botBusy = false;
       render();
       if (move && game.history().length) animateBotPiece(movingVisual, move.to);
@@ -600,8 +622,9 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       shell.appendChild(screen);
       $("ac-bot-new-level").addEventListener("click",showLevelPicker);
       $("ac-bot-home").addEventListener("click",()=>window.location.href="/");
-      $("ac-bot-restart").addEventListener("click",()=>{game.reset();history=[];selected=null;lastMove=null;render();});
+      $("ac-bot-restart").addEventListener("click",()=>{cancelBotTurn();game.reset();history=[];selected=null;lastMove=null;botHistorySaved=false;render();});
       $("ac-bot-undo").addEventListener("click",()=>{
+        cancelBotTurn();
         if (game.history().length) game.undo();
         if (game.history().length && game.turn()==="b") game.undo();
         history=game.history();
