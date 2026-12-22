@@ -22,12 +22,12 @@
     rel="stylesheet"
   >
 
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/style.css?v=20261222-player-suite">
 
   <script src="/socket.io/socket.io.js" defer></script>
 
   <script type="module" src="/js/move-analysis.js"></script>
-  <script src="/js/auth.js" defer></script>
+  <script src="/js/auth.js?v=20261222-player-suite" defer></script>
   <script src="/js/game.js?v=20261222-player-suite" defer></script>
   <script type="module" src="/js/bot.js"></script>
   <script src="/js/app.js?v=20261222-player-suite" defer></script>
@@ -53,6 +53,7 @@
         <a href="#tournaments" class="nav-link">لیگ‌ها</a>
         <a href="#competitions" class="nav-link">تورنمنت‌ها</a>
         <a href="#leaderboard" class="nav-link">جدول رتبه‌بندی</a>
+        <a href="#live-games" class="nav-link">تماشای زنده</a>
       </nav>
 
       <div class="header-actions">
@@ -527,7 +528,7 @@
     <div class="modal hidden" id="create-room-modal">
       <div class="modal-backdrop" data-close-modal></div>
 
-      <section class="modal-card player-profile-card" role="dialog" aria-modal="true">
+      <section class="modal-card" role="dialog" aria-modal="true">
         <button
           class="modal-close"
           type="button"
@@ -668,7 +669,7 @@
     <div class="modal hidden" id="profile-modal">
       <div class="modal-backdrop" data-close-modal></div>
 
-      <section class="modal-card" role="dialog" aria-modal="true">
+      <section class="modal-card player-profile-card" role="dialog" aria-modal="true">
         <button
           class="modal-close"
           type="button"
