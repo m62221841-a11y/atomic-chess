@@ -1,0 +1,14 @@
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS club_messages (
+  id BIGSERIAL PRIMARY KEY,
+  club_id BIGINT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content VARCHAR(1000) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS club_messages_history_idx
+  ON club_messages(club_id, id DESC);
+
+COMMIT;
