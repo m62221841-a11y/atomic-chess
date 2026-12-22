@@ -464,6 +464,18 @@
           </form>
         </div>
         <div id="clubs-list" class="tournament-grid">در حال دریافت کلن‌ها...</div>
+        <section class="club-chat-panel hidden" id="club-chat-panel" aria-live="polite">
+          <div class="section-heading">
+            <div><span class="section-kicker">گفت‌وگوی اعضا</span><h3 id="club-chat-title">چت کلن</h3></div>
+            <button class="text-button" id="close-club-chat" type="button">بستن چت</button>
+          </div>
+          <p class="club-chat-status" id="club-chat-status"></p>
+          <div class="club-chat-messages" id="club-chat-messages" aria-label="پیام‌های کلن"></div>
+          <form class="club-chat-form" id="club-chat-form">
+            <input id="club-chat-input" type="text" maxlength="1000" autocomplete="off" required placeholder="پیامت را بنویس...">
+            <button class="button button-primary" id="club-chat-send" type="submit">ارسال</button>
+          </form>
+        </section>
         <h3>درخواست‌های عضویت کلن</h3>
         <div id="club-requests" class="tournament-matches"></div>
       </section>
