@@ -119,6 +119,8 @@ CREATE TABLE IF NOT EXISTS tournament_invites (
 CREATE INDEX IF NOT EXISTS tournament_invites_user_idx
   ON tournament_invites(invited_user_id, status, created_at DESC);
 
+ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS group_number SMALLINT;
+
 CREATE TABLE IF NOT EXISTS tournament_bot_matches (
   id BIGSERIAL PRIMARY KEY,
   tournament_id BIGINT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
