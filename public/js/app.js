@@ -541,8 +541,10 @@
       const resendButton = $("#resend-verification-button");
       [editForm, preferenceSection].forEach(node => node?.classList.toggle("hidden", !isOwn));
       logoutButton?.classList.toggle("hidden", !isOwn);
-      verifyNote?.classList.toggle("hidden", !isOwn);
-      resendButton?.classList.toggle("hidden", !isOwn);
+      if (!isOwn) {
+        verifyNote?.classList.add("hidden");
+        resendButton?.classList.add("hidden");
+      }
 
       if (isOwn) {
         $("#profile-edit-name").value = user.display_name || "";
@@ -575,6 +577,8 @@
         });
       }
 
+      $("#profile-game-analysis")?.classList.add("hidden");
+      $("#profile-game-analysis")?.replaceChildren();
       const historyBox = $("#profile-games-history");
       const history = gamesData.games || [];
       historyBox.replaceChildren();
