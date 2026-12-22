@@ -83,6 +83,7 @@ router.get("/", optionalAuth, async (req, res, next) => {
          END,
          t.created_at DESC
        LIMIT 50`
+      [req.user?.id || null]
     );
 
     return res.json({ tournaments: result.rows });
@@ -132,11 +133,13 @@ router.post("/", requireAuth, async (req, res, next) => {
 
     const created = await client.query(
       `INSERT INTO tournaments (
-         name, description, owner_id, time_control, max_players
+         name, description, owner_id, time_control, max_players,
+         format, is_private, invite_code, demo_entry_amount, prize_description, payments_enabled
        )
-       VALUES ($1, $2, $3, $4, $5)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, FALSE)
        RETURNING id, name, description, owner_id, status,
-                 time_control, max_players, created_at`,
+                 time_control, max_players, format, is_private, invite_code,
+                 demo_entry_amount, prize_description, payments_enabled, created_at`,
       [
         name,
         description || null,
