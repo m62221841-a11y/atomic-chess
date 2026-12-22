@@ -346,7 +346,7 @@ router.post("/:id/join", requireAuth, async (req, res, next) => {
     await client.query("BEGIN");
 
     const tournamentResult = await client.query(
-      `SELECT id, status, max_players
+      `SELECT id, status, max_players, is_private, invite_code
        FROM tournaments
        WHERE id = $1
        FOR UPDATE`,
