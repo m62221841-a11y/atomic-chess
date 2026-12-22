@@ -32,6 +32,7 @@
   <script type="module" src="/js/bot.js"></script>
   <script src="/js/app.js" defer></script>
   <script src="/js/tournaments.js" defer></script>
+  <script src="/js/social.js" defer></script>
   <script src="/js/account-recovery.js" defer></script>
 </head>
 
@@ -89,6 +90,8 @@
       <button class="sidebar-link active" type="button" data-section="home">⌂ <span>خانه</span></button>
       <button class="sidebar-link" type="button" data-section="rooms">♟ <span>اتاق‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="tournaments">🏆 <span>لیگ‌ها</span></button>
+      <button class="sidebar-link" type="button" data-section="social-friends">👥 <span>دوستان</span></button>
+      <button class="sidebar-link" type="button" data-section="clubs">🛡 <span>کلن‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="leaderboard">📊 <span>رتبه‌بندی</span></button>
     </aside>
 
@@ -349,6 +352,46 @@
           <h4>برنامه مسابقات</h4>
           <div class="tournament-matches" id="tournament-matches"></div>
         </section>
+      </section>
+
+      <!-- Friends and invitations -->
+      <section class="content-section" id="social-friends">
+        <div class="section-heading">
+          <div><span class="section-kicker">ارتباط بازیکنان</span><h2>دوستان و دعوت‌ها</h2></div>
+          <button class="text-button" id="refresh-friends-button" type="button">بروزرسانی ↻</button>
+        </div>
+        <div class="tournament-create-card">
+          <h3>دعوت بازیکن با نام کاربری</h3>
+          <div class="join-room-form">
+            <input id="social-player-search" type="text" maxlength="30" placeholder="نام کاربری دوستت" autocomplete="off">
+            <button class="button button-primary" id="social-player-search-button" type="button">جست‌وجو</button>
+          </div>
+          <div id="social-player-results" class="tournament-matches"></div>
+        </div>
+        <h3>درخواست‌های دوستی</h3>
+        <div id="social-friend-requests" class="tournament-matches">برای دیدن درخواست‌ها وارد حساب شو.</div>
+        <h3>اعلان‌ها</h3>
+        <div id="social-notifications" class="tournament-matches"></div>
+      </section>
+
+      <!-- Clubs -->
+      <section class="content-section" id="clubs">
+        <div class="section-heading">
+          <div><span class="section-kicker">گروه‌های بازیکنان</span><h2>کلن‌ها</h2></div>
+          <button class="text-button" id="refresh-clubs-button" type="button">بروزرسانی ↻</button>
+        </div>
+        <div class="tournament-create-card">
+          <h3>ساخت کلن جدید</h3>
+          <form id="create-club-form" class="tournament-create-form">
+            <div><label for="club-name">نام کلن</label><input id="club-name" name="name" minlength="3" maxlength="40" required placeholder="نام کلن"></div>
+            <div><label for="club-description">توضیحات</label><input id="club-description" name="description" maxlength="300" placeholder="معرفی کوتاه کلن"></div>
+            <div><label for="club-visibility">نوع کلن</label><select id="club-visibility" name="visibility"><option value="public">عمومی</option><option value="private">خصوصی</option></select></div>
+            <button class="button button-primary" type="submit">ساخت کلن</button>
+          </form>
+        </div>
+        <div id="clubs-list" class="tournament-grid">در حال دریافت کلن‌ها...</div>
+        <h3>درخواست‌های عضویت کلن</h3>
+        <div id="club-requests" class="tournament-matches"></div>
       </section>
 
       <!-- Leaderboard -->
