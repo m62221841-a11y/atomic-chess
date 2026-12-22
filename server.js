@@ -66,6 +66,7 @@ app.use(
 
         scriptSrc: [
           "'self'",
+          "'wasm-unsafe-eval'",
           "https://cdn.jsdelivr.net",
           "https://cdnjs.cloudflare.com"
         ],
