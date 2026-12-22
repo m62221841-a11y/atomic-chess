@@ -13,7 +13,7 @@ router.post("/:tournamentId", requireAuth, async (req, res, next) => {
   const tournamentId = String(req.params.tournamentId || "");
   const outcome = req.body?.outcome;
 
-  if (!/^\\d{1,18}$/.test(tournamentId)) {
+  if (!/^\d{1,18}$/.test(tournamentId)) {
     return res.status(400).json({ error: "شناسه تورنمنت معتبر نیست." });
   }
   if (!["success", "failed"].includes(outcome)) {
