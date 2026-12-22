@@ -317,6 +317,8 @@ router.get("/:username/games", async (req, res, next) => {
          OR g.black_player_id = $1
        )
        AND g.status = 'finished'
+       AND g.ended_at >= NOW() - INTERVAL '30 days'
+       AND g.ended_at <= NOW()
        ORDER BY g.ended_at DESC NULLS LAST
        LIMIT 30`,
       [user.id]
