@@ -25,6 +25,8 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
   let tournamentResultSent = false;
   let botHistorySaved = false;
   const activeBotAnimations = new Set();
+  let botTimer = null;
+  let botTurnToken = 0;
 
   const $ = (id) => document.getElementById(id);
 
@@ -376,9 +378,11 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       }
     });
     overlay.querySelector("[data-restart]")?.addEventListener("click", () => {
+      cancelPendingBotTurn();
       game.reset();
       game.header("White", "You", "Black", "Atomic Chess Bot");
       history = []; selected = null; lastMove = null; botBusy = false; botHistorySaved = false;
+      cancelPendingBotTurn();
       overlay.remove(); render();
     });
     overlay.querySelector("[data-home]")?.addEventListener("click", () => { window.location.href = "/"; });
@@ -517,7 +521,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       selected = null;
       render();
       animateBotPiece(movingVisual, move.to);
-      if (!game.isGameOver()) window.setTimeout(playBot,80);
+      if (!game.isGameOver()) scheduleBotTurn();
       return;
     }
     if (piece && piece.color==="w") selected = selected===square ? null : square;
@@ -525,12 +529,39 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     render();
   }
 
+  function cancelPendingBotTurn() {
+    botTurnToken++;
+    if (botTimer !== null) window.clearTimeout(botTimer);
+    botTimer = null;
+    botBusy = false;
+  }
+
+  function scheduleBotTurn() {
+    cancelPendingBotTurn();
+    const token = botTurnToken;
+    botTimer = window.setTimeout(() => {
+      botTimer = null;
+      if (token !== botTurnToken || !game || game.isGameOver() || game.turn() !== "b") return;
+      playBot();
+    }, 80);
+  }
+
   function playBot() {
-    if (botBusy || game.isGameOver() || game.turn()!=="b") return;
+    if (botBusy || !game || game.isGameOver() || game.turn()!=="b") return;
     botBusy = true;
+    const token = ++botTurnToken;
     render();
-    window.setTimeout(() => {
+    botTimer = window.setTimeout(() => {
+      botTimer = null;
+      if (token !== botTurnToken || !game || game.isGameOver() || game.turn() !== "b") {
+        if (token === botTurnToken) botBusy = false;
+        return;
+      }
       const move = chooseBotMove();
+      if (token !== botTurnToken || game.isGameOver() || game.turn() !== "b") {
+        botBusy = false;
+        return;
+      }
       let movingVisual = null;
       if (move) {
         movingVisual = captureBotPiece(move.from);
@@ -546,7 +577,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       botBusy = false;
       render();
       if (move && game.history().length) animateBotPiece(movingVisual, move.to);
-    },30);
+    }, 30);
   }
 
   function startGame() {
@@ -554,6 +585,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     const chosen = Number(params.get("level")) || 1;
     level = levels.find(item=>item.id===chosen) || levels[0];
     game = new Chess();
+    cancelPendingBotTurn();
     selected = null;
     history = [];
     lastMove = null;
@@ -600,8 +632,9 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       shell.appendChild(screen);
       $("ac-bot-new-level").addEventListener("click",showLevelPicker);
       $("ac-bot-home").addEventListener("click",()=>window.location.href="/");
-      $("ac-bot-restart").addEventListener("click",()=>{game.reset();history=[];selected=null;lastMove=null;render();});
+      $("ac-bot-restart").addEventListener("click",()=>{cancelPendingBotTurn();game.reset();history=[];selected=null;lastMove=null;render();});
       $("ac-bot-undo").addEventListener("click",()=>{
+        cancelPendingBotTurn();
         if (game.history().length) game.undo();
         if (game.history().length && game.turn()==="b") game.undo();
         history=game.history();
