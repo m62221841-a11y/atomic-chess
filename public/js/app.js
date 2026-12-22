@@ -635,7 +635,28 @@
               output.textContent = "موتور تحلیل در دسترس نیست.";
             }
           });
-          row.append(opponent, result, date, review);
+          const copyPgn = document.createElement("button");
+          copyPgn.type = "button";
+          copyPgn.className = "button button-outline";
+          copyPgn.textContent = "کپی PGN";
+          copyPgn.disabled = !game.pgn;
+          copyPgn.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(game.pgn);
+              window.showToast("PGN بازی کپی شد.", "success");
+            } catch {
+              const field = document.createElement("textarea");
+              field.value = game.pgn || "";
+              field.style.position = "fixed";
+              field.style.opacity = "0";
+              document.body.appendChild(field);
+              field.select();
+              const copied = document.execCommand("copy");
+              field.remove();
+              window.showToast(copied ? "PGN بازی کپی شد." : "کپی PGN انجام نشد.", copied ? "success" : "error");
+            }
+          });
+          row.append(opponent, result, date, review, copyPgn);
           historyBox.append(row);
         });
       }
