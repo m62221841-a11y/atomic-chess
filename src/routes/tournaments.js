@@ -593,4 +593,51 @@ router.delete("/:id/players/:userId", requireAuth, async (req, res, next) => {
 });
 
 
+
+router.post("/:id/invite", requireAuth, async (req, res, next) => {
+  const tid = parseId(req.params.id);
+  const username = String(req.body?.username || "").trim();
+  if (!tid || !/^[a-zA-Z0-9_]{3,30}$/.test(username)) return res.status(400).json({error:"نام کاربری معتبر نیست."});
+  try {
+    const t = await pool.query("SELECT id,name,owner_id FROM tournaments WHERE id=$1", [tid]);
+    if (!t.rows[0]) return res.status(404).json({error:"لیگ پیدا نشد."});
+    if (String(t.rows[0].owner_id) !== String(req.user.id)) return res.status(403).json({error:"فقط سازنده لیگ می‌تواند دعوت کند."});
+    const u = await pool.query("SELECT id FROM users WHERE LOWER(username)=LOWER($1) AND is_banned=FALSE", [username]);
+    if (!u.rows[0]) return res.status(404).json({error:"بازیکن پیدا نشد."});
+    await pool.query("INSERT INTO tournament_invites(tournament_id,invited_user_id,invited_by) VALUES($1,$2,$3) ON CONFLICT(tournament_id,invited_user_id) DO UPDATE SET status='pending',updated_at=NOW()", [tid,u.rows[0].id,req.user.id]);
+    await pool.query("INSERT INTO notifications(user_id,type,title,body,data) VALUES($1,'tournament_invite','دعوت به لیگ',$2,$3::jsonb)", [u.rows[0].id,"برای شرکت در لیگ «"+t.rows[0].name+"» دعوت شده‌ای.",JSON.stringify({tournamentId:Number(tid)})]);
+    return res.status(201).json({message:"دعوت‌نامه ارسال شد."});
+  } catch(error) { return next(error); }
+});
+
+router.get("/invites/inbox", requireAuth, async (req,res,next) => {
+  try {
+    const r = await pool.query("SELECT i.id,i.tournament_id,i.created_at,t.name,t.invite_code FROM tournament_invites i JOIN tournaments t ON t.id=i.tournament_id WHERE i.invited_user_id=$1 AND i.status='pending' ORDER BY i.created_at DESC", [req.user.id]);
+    return res.json({invites:r.rows});
+  } catch(error) { return next(error); }
+});
+
+router.post("/invites/:inviteId/respond", requireAuth, async (req,res,next) => {
+  const iid=parseId(req.params.inviteId), action=req.body?.action;
+  if(!iid || !["accept","reject"].includes(action)) return res.status(400).json({error:"درخواست نامعتبر است."});
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found=await client.query("SELECT * FROM tournament_invites WHERE id=$1 AND invited_user_id=$2 AND status='pending' FOR UPDATE",[iid,req.user.id]);
+    if(!found.rows[0]) { await client.query("ROLLBACK"); return res.status(404).json({error:"دعوت پیدا نشد."}); }
+    const invite=found.rows[0];
+    if(action==="accept") {
+      const t=await client.query("SELECT status,max_players FROM tournaments WHERE id=$1 FOR UPDATE",[invite.tournament_id]);
+      if(!t.rows[0] || t.rows[0].status!=="registration") { await client.query("ROLLBACK"); return res.status(409).json({error:"ثبت‌نام لیگ بسته است."}); }
+      const n=await client.query("SELECT (SELECT COUNT(*) FROM tournament_players WHERE tournament_id=$1)::int+(SELECT COUNT(*) FROM tournament_bots WHERE tournament_id=$1)::int AS count",[invite.tournament_id]);
+      if(n.rows[0].count>=t.rows[0].max_players) { await client.query("ROLLBACK"); return res.status(409).json({error:"ظرفیت لیگ تکمیل است."}); }
+      await client.query("INSERT INTO tournament_players(tournament_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[invite.tournament_id,req.user.id]);
+    }
+    await client.query("UPDATE tournament_invites SET status=$1,updated_at=NOW() WHERE id=$2",[action==="accept"?"accepted":"rejected",iid]);
+    await client.query("COMMIT");
+    return res.json({message:action==="accept"?"دعوت پذیرفته شد.":"دعوت رد شد."});
+  } catch(error) { await client.query("ROLLBACK").catch(()=>{}); return next(error); }
+  finally { client.release(); }
+});
+
 module.exports = router;
