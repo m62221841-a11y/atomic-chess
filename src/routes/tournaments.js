@@ -489,6 +489,11 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
       return res.status(400).json({ error: "برای آغاز لیگ دست‌کم یک بازیکن انسانی و دو شرکت‌کننده لازم است." });
     }
 
+    if (tournament.format === "single_elimination" && botIds.length > 0) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "در قالب حذفی فعلاً فقط بازیکنان انسانی وارد جدول حذفی می‌شوند؛ برای رقابت با بات، قالب دوره‌ای یا گروهی را انتخاب کن." });
+    }
+
     let scheduledRounds = [];
     if (tournament.format === "round_robin") {
       scheduledRounds = createRoundRobinSchedule(playerIds).map((matches) => matches.map((match) => ({ ...match, groupNumber: null })));
