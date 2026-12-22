@@ -39,7 +39,7 @@ const dict = {
 "خروج از تماشا":"Stop spectating","الان نوبت حریف است.":"It is your opponent's turn.","درخواست ارسال شد":"Request sent","بازی مساوی شد":"The game is a draw","پیروزی!":"Victory!","باختی!":"You lost!","بازی به پایان رسید":"The game has ended","درخواست بازی مجدد ارسال نشد.":"Could not send rematch request.","درخواست بازی مجدد برای حریف ارسال شد.":"Rematch request sent to your opponent.","هنوز هر دو بازیکن":"Both players have not joined yet.","ورود به بازی انجام نشد.":"Could not enter the game.","بررسی وضعیت اتاق ناموفق بود.":"Could not check room status.","در حال آماده‌سازی ورود به اتاق...":"Preparing to enter the room...","کتابخانه اتصال به سرور بارگذاری نشده است.":"The server connection library did not load.","اتصال به سرور برقرار نشد. صفحه را دوباره بارگذاری کن.":"Could not connect to the server. Reload the page.","اتصال به سرور قطع شد. در حال تلاش برای اتصال مجدد...":"Server connection lost. Reconnecting..."
 };
 const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]));
-const textOriginal = new WeakMap(), attrOriginal = new WeakMap();
+const textOriginal = new WeakMap(), expectedText = new WeakMap(), attrOriginal = new WeakMap();
 const attrs = ["placeholder","aria-label","title"];
 const getLang = () => { try { return localStorage.getItem("atomic-chess-language") || "fa"; } catch (_) { return "fa"; } };
 function translate(value, lang) {
@@ -56,7 +56,7 @@ function translate(value, lang) {
  return output;
 }
 function walk(node,lang) {
- if(node.nodeType===Node.TEXT_NODE){ if(!textOriginal.has(node)) textOriginal.set(node,node.nodeValue); const next=translate(textOriginal.get(node),lang); if(node.nodeValue!==next)node.nodeValue=next; return; }
+ if(node.nodeType===Node.TEXT_NODE){ if(!textOriginal.has(node)) textOriginal.set(node,node.nodeValue); const next=translate(textOriginal.get(node),lang); if(node.nodeValue!==next){ expectedText.set(node,next); node.nodeValue=next; } return; }
  if(node.nodeType!==Node.ELEMENT_NODE)return;
  if(!attrOriginal.has(node))attrOriginal.set(node,{});
  const saved=attrOriginal.get(node);
@@ -83,7 +83,12 @@ function init(){
  setLanguage(getLang());
  const observer=new MutationObserver(records=>records.forEach(record=>{
   const lang=getLang();
-  if(record.type==="characterData")walk(record.target,lang);
+  if(record.type==="characterData"){
+   const node=record.target;
+   if(expectedText.has(node)&&expectedText.get(node)===node.nodeValue) expectedText.delete(node);
+   else textOriginal.set(node,node.nodeValue);
+   walk(node,lang);
+  }
   record.addedNodes&&record.addedNodes.forEach(node=>walk(node,lang));
  }));
  observer.observe(document.body,{childList:true,subtree:true,characterData:true});
