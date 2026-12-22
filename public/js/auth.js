@@ -8,7 +8,8 @@
     currentUser: null,
     isLoggedIn: false,
     mode: "login",
-    submitting: false
+    submitting: false,
+    currentUserRequest: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -167,16 +168,21 @@
   }
 
   async function loadCurrentUser() {
-    try {
-      const data = await apiRequest("/me");
-      const user = data.user || null;
-
-      renderUser(user);
-      return user;
-    } catch {
-      renderUser(null);
-      return null;
-    }
+    if (state.currentUserRequest) return state.currentUserRequest;
+    state.currentUserRequest = (async () => {
+      try {
+        const data = await apiRequest("/me");
+        const user = data.user || null;
+        renderUser(user);
+        return user;
+      } catch {
+        renderUser(null);
+        return null;
+      } finally {
+        state.currentUserRequest = null;
+      }
+    })();
+    return state.currentUserRequest;
   }
 
   async function handleAuthSubmit(event) {
