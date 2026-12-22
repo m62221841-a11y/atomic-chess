@@ -9,6 +9,10 @@ const { createRoundRobinSchedule } = require("../services/tournament");
 
 const router = express.Router();
 
+function getCurrentSeasonKey(date = new Date()) {
+  return `${date.getUTCFullYear()}-Q${Math.floor(date.getUTCMonth() / 3) + 1}`;
+}
+
 const ALLOWED_TIME_CONTROLS = [
   "1+0", "2+1", "3+0", "3+2", "5+0",
   "5+3", "10+0", "10+5", "15+10", "30+0"
@@ -71,6 +75,7 @@ router.get("/", optionalAuth, async (req, res, next) => {
          t.created_at,
          t.started_at,
          t.completed_at,
+         t.season_key,
          t.owner_id,
          u.username AS owner_username,
          u.display_name AS owner_display_name,
@@ -190,6 +195,44 @@ router.post("/", requireAuth, async (req, res, next) => {
     return next(error);
   } finally {
     client.release();
+  }
+});
+
+// Current-season standings for all finished friendly-league matches.
+router.get("/seasons/current/standings", optionalAuth, async (req, res, next) => {
+  try {
+    const seasonKey = getCurrentSeasonKey();
+    const result = await pool.query(
+      `WITH player_results AS (
+         SELECT tm.white_player_id AS user_id,
+                CASE WHEN tm.result='white_win' THEN 'win'
+                     WHEN tm.result='draw' THEN 'draw' ELSE 'loss' END AS outcome
+         FROM tournament_matches tm
+         JOIN tournaments t ON t.id=tm.tournament_id
+         WHERE t.category='league' AND t.season_key=$1 AND tm.status='finished'
+         UNION ALL
+         SELECT tm.black_player_id AS user_id,
+                CASE WHEN tm.result='black_win' THEN 'win'
+                     WHEN tm.result='draw' THEN 'draw' ELSE 'loss' END AS outcome
+         FROM tournament_matches tm
+         JOIN tournaments t ON t.id=tm.tournament_id
+         WHERE t.category='league' AND t.season_key=$1 AND tm.status='finished'
+       )
+       SELECT u.id, u.username, u.display_name, u.avatar_url, u.rating,
+              COUNT(*)::INTEGER AS played,
+              SUM(CASE WHEN p.outcome='win' THEN 3 WHEN p.outcome='draw' THEN 1 ELSE 0 END)::INTEGER AS points,
+              SUM(CASE WHEN p.outcome='win' THEN 1 ELSE 0 END)::INTEGER AS wins,
+              SUM(CASE WHEN p.outcome='draw' THEN 1 ELSE 0 END)::INTEGER AS draws
+       FROM player_results p
+       JOIN users u ON u.id=p.user_id AND u.is_banned=FALSE
+       GROUP BY u.id
+       ORDER BY points DESC, wins DESC, rating DESC, u.username
+       LIMIT 50`,
+      [seasonKey]
+    );
+    return res.json({ seasonKey, standings: result.rows });
+  } catch (error) {
+    return next(error);
   }
 });
 
