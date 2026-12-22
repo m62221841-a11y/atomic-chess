@@ -277,6 +277,17 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     $("ac-bot-level-label").textContent = "سطح: "+level.name;
   }
 
+  function annotateBotMove(beforeFen, afterFen, move, historyIndex) {
+    if (!window.AtomicMoveAnalysis?.analyzeMove) return;
+    const uci = move.from + move.to + (move.promotion || "");
+    window.AtomicMoveAnalysis.analyzeMove(beforeFen, afterFen, uci, 9)
+      .then((annotation) => {
+        if (!annotation || !history[historyIndex]) return;
+        history[historyIndex] += " " + annotation;
+        render();
+      });
+  }
+
   function onSquare(square) {
     if (botBusy || game.isGameOver() || game.turn()!=="w") return;
     const piece = game.get(square);
@@ -292,9 +303,13 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
           return;
         }
       }
+      const beforeFen = game.fen();
       const move = game.move({from:selected,to:square,...(promotion ? {promotion} : {})});
+      const afterFen = game.fen();
       lastMove = {from:move.from,to:move.to};
       history.push(move.san);
+      const historyIndex = history.length - 1;
+      annotateBotMove(beforeFen, afterFen, move, historyIndex);
       selected = null;
       render();
       if (!game.isGameOver()) window.setTimeout(playBot,80);
@@ -312,10 +327,13 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     window.setTimeout(() => {
       const move = chooseBotMove();
       if (move) {
+        const beforeFen = game.fen();
         const played = game.move({from:move.from,to:move.to,promotion:move.promotion||"q"});
         if (played) {
+          const afterFen = game.fen();
           lastMove = {from:played.from,to:played.to};
           history.push(played.san);
+          annotateBotMove(beforeFen, afterFen, played, history.length - 1);
         }
       }
       botBusy = false;
