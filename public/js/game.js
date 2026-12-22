@@ -1910,7 +1910,9 @@
         #ag-game-screen .ag-chat-list { height:240px !important; }
       }
 
-    
+    `;
+
+    document.head.appendChild(style);
   }
 
   // =========================================
