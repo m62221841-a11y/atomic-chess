@@ -29,9 +29,9 @@ OUTPUT_FILE="$BACKUP_DIR/atomic-chess-$STAMP.dump"
 cleanup() {
   [ ! -f "$OUTPUT_FILE" ] || rm -f "$OUTPUT_FILE"
 }
-trap cleanup HUP INT TERM
+trap cleanup EXIT HUP INT TERM
 pg_dump --format=custom --no-owner --no-acl --file="$OUTPUT_FILE" "$DATABASE_URL"
 chmod 600 "$OUTPUT_FILE"
-trap - HUP INT TERM
+trap - EXIT HUP INT TERM
 find "$BACKUP_DIR" -type f -name 'atomic-chess-*.dump' -mtime "+$RETENTION_DAYS" -delete
 echo "Database backup created: $OUTPUT_FILE"
