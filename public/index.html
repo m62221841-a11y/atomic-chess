@@ -32,6 +32,7 @@
   <script type="module" src="/js/bot.js"></script>
   <script src="/js/app.js" defer></script>
   <script src="/js/tournaments.js" defer></script>
+  <script src="/js/competitions.js" defer></script>
   <script src="/js/social.js" defer></script>
   <script src="/js/account-recovery.js" defer></script>
 </head>
@@ -50,6 +51,7 @@
         <a href="#home" class="nav-link active">خانه</a>
         <a href="#rooms" class="nav-link">اتاق‌ها</a>
         <a href="#tournaments" class="nav-link">لیگ‌ها</a>
+        <a href="#competitions" class="nav-link">تورنمنت‌ها</a>
         <a href="#leaderboard" class="nav-link">جدول رتبه‌بندی</a>
       </nav>
 
@@ -89,7 +91,8 @@
     <aside class="app-sidebar" id="app-sidebar" aria-label="ناوبری اصلی">
       <button class="sidebar-link active" type="button" data-section="home">⌂ <span>خانه</span></button>
       <button class="sidebar-link" type="button" data-section="rooms">♟ <span>اتاق‌ها</span></button>
-      <button class="sidebar-link" type="button" data-section="tournaments">🏆 <span>لیگ‌ها</span></button>
+      <button class="sidebar-link" type="button" data-section="tournaments">♟ <span>لیگ‌ها</span></button>
+      <button class="sidebar-link" type="button" data-section="competitions">🏆 <span>تورنمنت‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="social-friends">👥 <span>دوستان</span></button>
       <button class="sidebar-link" type="button" data-section="clubs">🛡 <span>کلن‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="leaderboard">📊 <span>رتبه‌بندی</span></button>
@@ -286,7 +289,7 @@
         <div class="section-heading">
           <div>
             <span class="section-kicker">رقابت گروهی</span>
-            <h2>لیگ‌ها و مسابقات</h2>
+            <h2>لیگ‌های دوستانه</h2>
           </div>
           <button class="text-button" id="refresh-tournaments-button" type="button">
             بروزرسانی ↻
@@ -295,7 +298,7 @@
 
         <div class="tournament-create-card" id="tournament-create-card">
           <h3>ساخت لیگ جدید</h3>
-          <p>در قالب دوره‌ای، هر بازیکن با تمام اعضای لیگ یک‌بار بازی می‌کند.</p>
+          <p>لیگ‌ها کاملاً رایگان‌اند؛ با دوستانت یا بات‌ها بازی کن و جدول امتیازات بساز.</p>
           <form id="create-tournament-form" class="tournament-create-form">
             <div>
               <label for="tournament-name">نام لیگ</label>
@@ -333,14 +336,6 @@
               </select>
             </div>
             <div>
-              <label for="tournament-entry-amount">ورودی نمایشی (تومان؛ بدون پرداخت واقعی)</label>
-              <input id="tournament-entry-amount" name="demoEntryAmount" type="number" min="0" max="1000000" step="1000" value="0">
-            </div>
-            <div>
-              <label for="tournament-prize-description">توضیح جایزه (آزمایشی)</label>
-              <input id="tournament-prize-description" name="prizeDescription" maxlength="300" placeholder="مثلاً نشان قهرمانی آزمایشی">
-            </div>
-            <div>
               <label for="tournament-time-control">زمان هر بازی</label>
               <select id="tournament-time-control" name="timeControl">
                 <option value="3+2">۳ دقیقه + ۲ ثانیه</option>
@@ -350,7 +345,7 @@
                 <option value="15+10">۱۵ دقیقه + ۱۰ ثانیه</option>
               </select>
             </div>
-            <button class="button button-primary" type="submit">ساخت لیگ</button>
+            <button class="button button-primary" type="submit">ساخت لیگ رایگان</button>
           </form>
           <p class="tournament-auth-note hidden" id="tournament-auth-note">
             برای ساخت یا عضویت در لیگ، ابتدا وارد حساب شوید.
@@ -406,6 +401,31 @@
           <h4>برنامه مسابقات</h4>
           <div class="tournament-matches" id="tournament-matches"></div>
         </section>
+      </section>
+
+
+      <section class="content-section" id="competitions" hidden>
+        <div class="section-heading">
+          <div><span class="section-kicker">رقابت رسمی</span><h2>تورنمنت‌ها</h2><p class="section-note">جدا از لیگ‌های دوستانه؛ مبالغ تا اتصال درگاه فقط ثبت و نمایش داده می‌شوند.</p></div>
+          <button class="text-button" id="refresh-competitions-button" type="button">بروزرسانی ↻</button>
+        </div>
+        <div class="tournament-create-card">
+          <h3>ساخت تورنمنت</h3>
+          <form id="create-competition-form" class="tournament-create-form">
+            <div><label for="competition-name">نام تورنمنت</label><input id="competition-name" name="name" minlength="3" maxlength="60" required></div>
+            <div><label for="competition-description">توضیحات</label><input id="competition-description" name="description" maxlength="300"></div>
+            <div><label for="competition-capacity">ظرفیت</label><select id="competition-capacity" name="maxPlayers"><option value="4">۴</option><option value="6">۶</option><option value="8" selected>۸</option><option value="10">۱۰</option><option value="12">۱۲</option></select></div>
+            <div><label for="competition-format">قالب</label><select id="competition-format" name="format"><option value="single_elimination">حذفی</option><option value="round_robin">دوره‌ای</option><option value="groups">گروهی</option></select></div>
+            <div><label for="competition-entry">ورودی هر نفر (تومان)</label><input id="competition-entry" name="entryAmount" type="number" min="0" max="100000000" step="1000" value="0" required></div>
+            <div><label for="competition-prize">مبلغ جایزه (تومان)</label><input id="competition-prize" name="prizeAmount" type="number" min="0" max="1000000000" step="1000" value="0" required></div>
+            <div><label for="competition-prize-description">توضیح جایزه</label><input id="competition-prize-description" name="prizeDescription" maxlength="300"></div>
+            <div><label for="competition-privacy">دسترسی</label><select id="competition-privacy" name="privacy"><option value="public">عمومی</option><option value="private">خصوصی با کد</option></select></div>
+            <div><label for="competition-time-control">زمان بازی</label><select id="competition-time-control" name="timeControl"><option value="3+2">۳+۲</option><option value="5+0">۵ دقیقه</option><option value="10+0" selected>۱۰ دقیقه</option><option value="10+5">۱۰+۵</option><option value="15+10">۱۵+۱۰</option></select></div>
+            <button class="button button-primary" type="submit">ساخت تورنمنت</button>
+          </form>
+          <p class="tournament-auth-note">درگاه پرداخت و پرداخت جایزه هنوز فعال نیست؛ مبالغ فعلاً فقط ثبت و نمایش داده می‌شوند.</p>
+        </div>
+        <div id="competitions-list" class="tournament-grid">در حال دریافت تورنمنت‌ها...</div>
       </section>
 
       <!-- Friends and invitations -->
