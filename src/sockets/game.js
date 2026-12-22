@@ -655,9 +655,10 @@ function registerGameSocket(io) {
     });
 
     socket.on("game:respond-rematch", async (payload = {}, callback) => {
-      const roomCode = normalizeCode(payload.roomCode);
-      const offer = rematchOffers.get(roomCode);
+      let roomCode;
       try {
+        roomCode = normalizeCode(payload.roomCode);
+        const offer = rematchOffers.get(roomCode);
         if (!offer || Date.now() - offer.createdAt >= 120000) {
           rematchOffers.delete(roomCode);
           throw new Error("درخواست بازی مجدد منقضی شده است.");
@@ -665,6 +666,7 @@ function registerGameSocket(io) {
         if (String(userId) !== offer.opponentId) {
           throw new Error("فقط حریف می‌تواند به این درخواست پاسخ دهد.");
         }
+        if (offer.processing) throw new Error("درخواست بازی مجدد در حال پردازش است.");
         if (payload.accept !== true) {
           rematchOffers.delete(roomCode);
           const oldSockets = await io.in(getGameRoom(roomCode)).fetchSockets();
@@ -674,6 +676,7 @@ function registerGameSocket(io) {
           return;
         }
 
+        offer.processing = true;
         let newRoom = null;
         for (let attempt = 0; attempt < 4; attempt++) {
           const newCode = crypto.randomBytes(4).toString("hex").toUpperCase();
@@ -700,6 +703,10 @@ function registerGameSocket(io) {
         ).forEach(item => item.emit("game:rematch-ready", { roomCode: newRoom.room_code }));
         reply(callback, { success: true, accepted: true, roomCode: newRoom.room_code });
       } catch (error) {
+        if (roomCode) {
+          const pending = rematchOffers.get(roomCode);
+          if (pending) pending.processing = false;
+        }
         reply(callback, { success: false, message: error.message || "پاسخ به درخواست بازی مجدد ناموفق بود." });
       }
     });
