@@ -251,6 +251,15 @@ app.use("/api/rooms", roomRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/tournaments", tournamentRoutes);
 
+// Serve the locally installed single-threaded Stockfish WASM engine.
+app.use(
+  "/vendor/stockfish",
+  express.static(path.join(__dirname, "node_modules", "stockfish", "bin"), {
+    fallthrough: true,
+    maxAge: "1d"
+  })
+);
+
 // Static frontend files
 app.use(express.static(path.join(__dirname, "public")));
 
