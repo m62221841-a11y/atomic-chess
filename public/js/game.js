@@ -349,6 +349,7 @@
       .ag-game-screen .ag-move-number { color:#a8b5c8; min-width:26px; direction:ltr; }
       .ag-game-screen .ag-move-san { color:#f5f7fb; font-weight:700; direction:ltr; }
       .ag-game-screen .ag-move-alert { color:#fecaca; background:rgba(185,28,28,.28); border:1px solid rgba(248,113,113,.35); border-radius:6px; padding:0 6px; font-size:10px; }
+      .ag-game-screen .ag-move-quality { color:#f4d78e; background:rgba(215,173,72,.13); border:1px solid rgba(215,173,72,.32); border-radius:6px; padding:0 6px; font-size:11px; font-weight:900; direction:ltr; }
       .ag-game-screen .ag-game-layout { direction:ltr; }
       .ag-game-screen .ag-board-panel,
       .ag-game-screen .ag-side-panel { direction:rtl; }
@@ -1427,6 +1428,13 @@
       white.className = "ag-move-san";
       white.textContent = history[i]?.san || "…";
       row.append(number, white);
+      if (history[i]?.annotation) {
+        const quality = document.createElement("span");
+        quality.className = "ag-move-quality";
+        quality.textContent = history[i].annotation;
+        quality.title = "تحلیل موتور Stockfish";
+        row.appendChild(quality);
+      }
 
       if (history[i]?.san?.includes("+") || history[i]?.san?.includes("#")) {
         const mark = document.createElement("span");
@@ -1440,6 +1448,13 @@
         black.className = "ag-move-san";
         black.textContent = history[i + 1].san || "";
         row.appendChild(black);
+        if (history[i + 1].annotation) {
+          const quality = document.createElement("span");
+          quality.className = "ag-move-quality";
+          quality.textContent = history[i + 1].annotation;
+          quality.title = "تحلیل موتور Stockfish";
+          row.appendChild(quality);
+        }
 
         if (history[i + 1].san?.includes("+") || history[i + 1].san?.includes("#")) {
           const mark = document.createElement("span");
@@ -2089,6 +2104,25 @@
     socket.on("game:updated", (data) => {
       if (data?.game) {
         updateGame(data.game);
+        const latestMove = data.move;
+        if (data.previousFen && latestMove && window.AtomicMoveAnalysis?.analyzeMove) {
+          const uci = latestMove.from + latestMove.to + (latestMove.promotion || "");
+          const historyRef = data.game.history;
+          const moveIndex = historyRef?.length ? historyRef.length - 1 : -1;
+          window.AtomicMoveAnalysis.analyzeMove(
+            data.previousFen,
+            data.game.fen,
+            uci,
+            9
+          ).then((annotation) => {
+            if (!annotation || !currentGame || currentGame.fen !== data.game.fen) return;
+            const target = currentGame.history?.[moveIndex];
+            if (target) {
+              target.annotation = annotation;
+              renderMoves();
+            }
+          });
+        }
       }
 
       if (data?.outcome?.finished) {
