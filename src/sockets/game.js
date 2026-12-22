@@ -21,6 +21,7 @@ const {
 
 const drawOffers = new Map();
 const takebackOffers = new Map();
+const rematchOffers = new Map();
 const ELO_K_FACTOR = 32;
 
 // -----------------------------
@@ -609,6 +610,99 @@ function registerGameSocket(io) {
 
     // -----------------------------
     socket.data.userId = String(userId);
+
+    // -----------------------------
+    // Opponent-approved rematch
+    // -----------------------------
+    socket.on("game:request-rematch", async (payload = {}, callback) => {
+      try {
+        const roomCode = normalizeCode(payload.roomCode);
+        if (socket.data?.isSpectator) throw new Error("تماشاگر نمی‌تواند درخواست بازی مجدد بدهد.");
+        const { room, color } = await getRoomAndPlayer(roomCode, userId);
+        if (room.status !== "finished") throw new Error("بازی هنوز به پایان نرسیده است.");
+        const finishedGame = await pool.query(
+          "SELECT id FROM games WHERE room_id=$1 AND status='finished' ORDER BY ended_at DESC NULLS LAST LIMIT 1",
+          [room.id]
+        );
+        if (!finishedGame.rows[0]) throw new Error("نتیجهٔ بازی قبلی پیدا نشد.");
+        const opponentId = color === "white" ? room.black_player_id : room.white_player_id;
+        const sockets = await io.in(getGameRoom(roomCode)).fetchSockets();
+        const opponentSockets = sockets.filter(item =>
+          !item.data?.isSpectator && String(item.data?.userId) === String(opponentId)
+        );
+        if (!opponentSockets.length) throw new Error("حریف اکنون در اتاق حاضر نیست.");
+        const existing = rematchOffers.get(roomCode);
+        if (existing && Date.now() - existing.createdAt < 120000) {
+          throw new Error("یک درخواست بازی مجدد در حال بررسی است.");
+        }
+        const offer = {
+          requesterId: String(userId),
+          opponentId: String(opponentId),
+          whitePlayerId: room.white_player_id,
+          blackPlayerId: room.black_player_id,
+          ownerId: room.owner_id || userId,
+          timeControl: room.time_control || "10+0",
+          createdAt: Date.now()
+        };
+        rematchOffers.set(roomCode, offer);
+        opponentSockets.forEach(item => item.emit("game:rematch-offered", {
+          roomCode, fromUserId: String(userId)
+        }));
+        reply(callback, { success: true });
+      } catch (error) {
+        reply(callback, { success: false, message: error.message || "درخواست بازی مجدد ارسال نشد." });
+      }
+    });
+
+    socket.on("game:respond-rematch", async (payload = {}, callback) => {
+      const roomCode = normalizeCode(payload.roomCode);
+      const offer = rematchOffers.get(roomCode);
+      try {
+        if (!offer || Date.now() - offer.createdAt >= 120000) {
+          rematchOffers.delete(roomCode);
+          throw new Error("درخواست بازی مجدد منقضی شده است.");
+        }
+        if (String(userId) !== offer.opponentId) {
+          throw new Error("فقط حریف می‌تواند به این درخواست پاسخ دهد.");
+        }
+        if (payload.accept !== true) {
+          rematchOffers.delete(roomCode);
+          const oldSockets = await io.in(getGameRoom(roomCode)).fetchSockets();
+          oldSockets.filter(item => String(item.data?.userId) === offer.requesterId)
+            .forEach(item => item.emit("game:rematch-declined", {}));
+          reply(callback, { success: true, accepted: false });
+          return;
+        }
+
+        let newRoom = null;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const newCode = crypto.randomBytes(4).toString("hex").toUpperCase();
+          try {
+            const created = await pool.query(
+              `INSERT INTO rooms
+                 (room_code, owner_id, white_player_id, black_player_id, status, visibility, time_control)
+               VALUES ($1, $2, $3, $4, 'playing', 'private', $5)
+               RETURNING room_code`,
+              [newCode, offer.ownerId, offer.whitePlayerId, offer.blackPlayerId, offer.timeControl]
+            );
+            newRoom = created.rows[0];
+            break;
+          } catch (error) {
+            if (error.code !== "23505") throw error;
+          }
+        }
+        if (!newRoom) throw new Error("ساخت اتاق جدید ممکن نشد.");
+        rematchOffers.delete(roomCode);
+
+        const oldSockets = await io.in(getGameRoom(roomCode)).fetchSockets();
+        oldSockets.filter(item =>
+          [offer.requesterId, offer.opponentId].includes(String(item.data?.userId))
+        ).forEach(item => item.emit("game:rematch-ready", { roomCode: newRoom.room_code }));
+        reply(callback, { success: true, accepted: true, roomCode: newRoom.room_code });
+      } catch (error) {
+        reply(callback, { success: false, message: error.message || "پاسخ به درخواست بازی مجدد ناموفق بود." });
+      }
+    });
 
     // Join game
     // -----------------------------
