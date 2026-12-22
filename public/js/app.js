@@ -449,8 +449,10 @@
         rank.className = "leaderboard-rank";
         rank.textContent = `#${index + 1}`;
 
-        const name = document.createElement("span");
-        name.className = "leaderboard-name";
+        const name = document.createElement("button");
+        name.type = "button";
+        name.className = "leaderboard-name leaderboard-profile-link";
+        name.addEventListener("click", () => openPlayerProfile(user.username));
         name.textContent =
           user.display_name || user.username || "بازیکن";
 
@@ -465,6 +467,229 @@
     } catch {
       container.textContent =
         "جدول رتبه‌بندی هنوز در سرور فعال نشده است.";
+    }
+  }
+
+  async function loadLiveGames() {
+    const container = $("#live-games-list");
+    if (!container) return;
+    if (!window.AtomicAuth?.isLoggedIn) {
+      container.textContent = "برای تماشای مسابقات زنده، ابتدا وارد حساب کاربری شو.";
+      return;
+    }
+    container.textContent = "در حال دریافت مسابقات زنده...";
+    try {
+      const data = await apiRequest("/rooms/live");
+      const games = data.games || [];
+      container.replaceChildren();
+      if (!games.length) {
+        container.textContent = "در حال حاضر مسابقهٔ عمومی زنده‌ای برای تماشا وجود ندارد.";
+        return;
+      }
+      games.forEach(game => {
+        const card = document.createElement("article");
+        card.className = "tournament-card live-game-card";
+        const title = document.createElement("h3");
+        title.textContent = (game.white_display_name || game.white_username) + " در برابر " +
+          (game.black_display_name || game.black_username);
+        const meta = document.createElement("p");
+        meta.className = "tournament-meta";
+        meta.textContent = "زمان بازی: " + game.time_control +
+          " · امتیازها: " + game.white_rating + " / " + game.black_rating;
+        const watch = document.createElement("button");
+        watch.type = "button";
+        watch.className = "button button-primary";
+        watch.textContent = "تماشای زنده";
+        watch.addEventListener("click", () => {
+          if (!requireLogin()) return;
+          window.location.assign("/?room=" + encodeURIComponent(game.room_code) + "&joined=1&spectator=1");
+        });
+        card.append(title, meta, watch);
+        container.append(card);
+      });
+    } catch (error) {
+      container.textContent = error.message || "دریافت مسابقات زنده ناموفق بود.";
+    }
+  }
+
+  function setProfileAvatar(user) {
+    const avatar = $("#profile-avatar");
+    if (!avatar) return;
+    avatar.textContent = user.avatar_url ? "" : (user.display_name || user.username || "A").charAt(0).toUpperCase();
+    avatar.style.backgroundImage = user.avatar_url ? "url(\"" + user.avatar_url.replace(/['()\\\\]/g, "") + "\")" : "";
+    avatar.style.backgroundSize = "cover";
+    avatar.style.backgroundPosition = "center";
+  }
+
+  async function openPlayerProfile(username) {
+    if (!username) return;
+    try {
+      const own = window.AtomicAuth?.currentUser;
+      const isOwn = Boolean(own && own.username.toLowerCase() === username.toLowerCase());
+      const data = await apiRequest("/users/" + encodeURIComponent(username));
+      const user = data.user;
+      openModal($("#profile-modal"));
+
+      $("#profile-display-name").textContent = user.display_name || user.username;
+      $("#profile-username").textContent = "@" + user.username;
+      $("#profile-rating").textContent = user.rating ?? 1200;
+      $("#profile-games").textContent = user.games_played ?? 0;
+      $("#profile-wins").textContent = user.games_won ?? 0;
+      $("#profile-bio").textContent = user.bio || "هنوز معرفی‌ای ثبت نشده است.";
+      setProfileAvatar(user);
+
+      const editForm = $("#profile-edit-form");
+      const preferenceSection = $("#profile-preferences-section");
+      const logoutButton = $("#logout-button");
+      const verifyNote = $("#email-verification-note");
+      const resendButton = $("#resend-verification-button");
+      [editForm, preferenceSection].forEach(node => node?.classList.toggle("hidden", !isOwn));
+      logoutButton?.classList.toggle("hidden", !isOwn);
+      if (!isOwn) {
+        verifyNote?.classList.add("hidden");
+        resendButton?.classList.add("hidden");
+      }
+
+      if (isOwn) {
+        $("#profile-edit-name").value = user.display_name || "";
+        $("#profile-edit-bio").value = user.bio || "";
+        $("#profile-edit-avatar").value = user.avatar_url || "";
+      }
+
+      const [gamesData, achievementsData] = await Promise.all([
+        apiRequest("/users/" + encodeURIComponent(username) + "/games"),
+        apiRequest("/users/" + encodeURIComponent(username) + "/achievements")
+      ]);
+
+      const achievementBox = $("#profile-achievements");
+      achievementBox.replaceChildren();
+      const achievements = achievementsData.achievements || [];
+      const earned = achievements.filter(item => item.earned);
+      if (!earned.length) {
+        achievementBox.textContent = "هنوز مدالی دریافت نشده؛ با بازی کردن اولین دستاوردت را بگیر.";
+      } else {
+        earned.forEach(item => {
+          const badge = document.createElement("div");
+          badge.className = "profile-achievement";
+          const icon = document.createElement("strong");
+          icon.textContent = item.icon;
+          const text = document.createElement("span");
+          text.textContent = item.title;
+          badge.append(icon, text);
+          badge.title = item.description;
+          achievementBox.append(badge);
+        });
+      }
+
+      $("#profile-game-analysis")?.classList.add("hidden");
+      $("#profile-game-analysis")?.replaceChildren();
+      const historyBox = $("#profile-games-history");
+      const history = gamesData.games || [];
+      historyBox.replaceChildren();
+      if (!history.length) {
+        historyBox.textContent = "هنوز بازی پایان‌یافته‌ای ثبت نشده است.";
+      } else {
+        history.forEach(game => {
+          const row = document.createElement("article");
+          row.className = "profile-game-row";
+          const opponent = document.createElement("strong");
+          opponent.textContent = "مقابل @" + (game.opponent_username || "بازیکن ناشناس");
+          const result = document.createElement("span");
+          const playerWon = (game.player_color === "white" && ["white_win", "1-0"].includes(game.result)) ||
+            (game.player_color === "black" && ["black_win", "0-1"].includes(game.result));
+          const draw = ["draw", "1/2-1/2"].includes(game.result);
+          result.textContent = draw ? "مساوی" : playerWon ? "برد" : "باخت";
+          result.className = draw ? "profile-result-draw" : playerWon ? "profile-result-win" : "profile-result-loss";
+          const date = document.createElement("small");
+          date.textContent = game.ended_at ? new Date(game.ended_at).toLocaleDateString("fa-IR") : "";
+          const review = document.createElement("button");
+          review.type = "button";
+          review.className = "button button-outline";
+          review.textContent = "تحلیل بازی";
+          review.disabled = !game.pgn;
+          review.addEventListener("click", async () => {
+            const output = $("#profile-game-analysis");
+            output.classList.remove("hidden");
+            output.textContent = "در حال تحلیل آخرین حرکت‌ها با موتور شطرنج...";
+            try {
+              const annotations = await window.AtomicMoveAnalysis?.annotateRecentHistory(
+                game.pgn, new Array(999).fill(null), 12
+              );
+              output.replaceChildren();
+              const heading = document.createElement("strong");
+              heading.textContent = "نتیجهٔ بررسی ۱۲ حرکت پایانی";
+              output.append(heading);
+              const labels = { "!!": "حرکت درخشان", "!": "حرکت خوب", "?": "اشتباه", "??": "اشتباه بزرگ", "": "بدون علامت ویژه" };
+              if (!annotations || !annotations.length) {
+                const msg = document.createElement("p");
+                msg.textContent = "تحلیل برای این بازی در دسترس نبود.";
+                output.append(msg);
+              } else {
+                annotations.forEach(item => {
+                  const line = document.createElement("p");
+                  line.textContent = "حرکت " + (item.index + 1) + ": " + (labels[item.annotation] || labels[""]);
+                  output.append(line);
+                });
+              }
+            } catch {
+              output.textContent = "موتور تحلیل در دسترس نیست.";
+            }
+          });
+          row.append(opponent, result, date, review);
+          historyBox.append(row);
+        });
+      }
+
+      if (isOwn) await loadProfilePreferences();
+      else $("#profile-game-analysis")?.classList.add("hidden");
+    } catch (error) {
+      window.showToast(error.message || "باز کردن پروفایل ناموفق بود.", "error");
+    }
+  }
+
+  async function loadProfilePreferences() {
+    try {
+      const data = await apiRequest("/users/me/preferences");
+      $("#profile-board-theme").value = data.preferences?.board_theme || "green";
+      $("#profile-piece-style").value = data.preferences?.piece_style || "classic";
+    } catch (error) {
+      window.showToast(error.message || "دریافت تنظیمات ظاهری ناموفق بود.", "error");
+    }
+  }
+
+  async function saveProfilePreferences() {
+    try {
+      const data = await apiRequest("/users/me/preferences", {
+        method: "PUT",
+        body: {
+          boardTheme: $("#profile-board-theme").value,
+          pieceStyle: $("#profile-piece-style").value
+        }
+      });
+      window.showToast(data.message || "ظاهر ذخیره شد.", "success");
+      document.body.dataset.acBoard = data.preferences.board_theme;
+      document.body.dataset.acPieces = data.preferences.piece_style;
+    } catch (error) {
+      window.showToast(error.message || "ذخیره تنظیمات ناموفق بود.", "error");
+    }
+  }
+
+  async function saveProfileEdits(event) {
+    event.preventDefault();
+    try {
+      const data = await apiRequest("/users/me/profile", {
+        method: "PUT",
+        body: {
+          displayName: $("#profile-edit-name").value,
+          bio: $("#profile-edit-bio").value,
+          avatarUrl: $("#profile-edit-avatar").value
+        }
+      });
+      await window.AtomicAuth?.loadCurrentUser();
+      await openPlayerProfile(data.user.username);
+      window.showToast(data.message || "پروفایل ذخیره شد.", "success");
+    } catch (error) {
+      window.showToast(error.message || "ذخیره پروفایل ناموفق بود.", "error");
     }
   }
 
@@ -570,10 +795,15 @@
       }
     );
 
-    $("#refresh-rooms-button")?.addEventListener(
-      "click",
-      loadPublicRooms
-    );
+    $("#refresh-rooms-button")?.addEventListener("click", loadPublicRooms);
+    $("#refresh-live-games")?.addEventListener("click", loadLiveGames);
+    $("#profile-edit-form")?.addEventListener("submit", saveProfileEdits);
+    $("#save-profile-preferences")?.addEventListener("click", saveProfilePreferences);
+
+    window.addEventListener("atomic:open-profile", event => {
+      const username = event.detail?.username || event.detail?.user?.username;
+      if (username) openPlayerProfile(username);
+    });
 
     $("#quick-play-button")?.addEventListener(
       "click",
@@ -598,7 +828,8 @@
 
       await Promise.all([
         loadPublicRooms(),
-        loadLeaderboard()
+        loadLeaderboard(),
+        loadLiveGames()
       ]);
     });
   }
@@ -621,7 +852,8 @@
 
     await Promise.all([
       loadPublicRooms(),
-      loadLeaderboard()
+      loadLeaderboard(),
+      loadLiveGames()
     ]);
 
     console.log("Atomic Chess initialized.");

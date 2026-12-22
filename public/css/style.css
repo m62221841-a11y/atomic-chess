@@ -1260,3 +1260,98 @@ body.modal-open .modal-card {
   .club-chat-panel { padding: 13px; }
   .club-chat-form { align-items: stretch; }
 }
+
+/* Player profile, achievements, match history and live spectator cards */
+.player-profile-card {
+  width: min(920px, calc(100vw - 32px));
+  max-height: min(90vh, 900px);
+  overflow-y: auto;
+  text-align: right;
+}
+.player-profile-card .profile-bio {
+  margin: 8px 0 16px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.profile-extra-section,
+.profile-edit-form {
+  margin: 15px 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: rgba(255,255,255,.025);
+}
+.profile-extra-section h3,
+.profile-edit-form h3 {
+  margin: 0 0 12px;
+  color: var(--purple-light);
+  font-size: 15px;
+}
+.profile-achievements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.profile-achievement {
+  min-width: 116px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(177,138,255,.1);
+  border: 1px solid rgba(177,138,255,.18);
+  font-size: 12px;
+}
+.profile-achievement strong { font-size: 22px; }
+.profile-games-history { display:grid; gap:8px; }
+.profile-game-row {
+  display: grid;
+  grid-template-columns: minmax(0,1.3fr) auto auto auto;
+  align-items:center;
+  gap:10px;
+  padding:10px;
+  border-radius:11px;
+  background:rgba(255,255,255,.035);
+  font-size:12px;
+}
+.profile-game-row small { color:var(--muted); }
+.profile-result-win { color:#4ade80; font-weight:800; }
+.profile-result-loss { color:#fb7185; font-weight:800; }
+.profile-result-draw { color:#facc15; font-weight:800; }
+.profile-game-analysis {
+  margin-top:10px;
+  padding:12px;
+  border-radius:12px;
+  background:rgba(177,138,255,.08);
+  font-size:12px;
+  line-height:1.9;
+}
+.profile-game-analysis p { margin:3px 0; color:var(--text); }
+.profile-edit-form { display:grid; gap:8px; }
+.profile-edit-form label,
+.profile-extra-section label { color:var(--muted); font-size:12px; }
+.profile-edit-form input,
+.profile-edit-form textarea,
+.profile-extra-section select {
+  width:100%;
+  margin:3px 0 8px;
+}
+.leaderboard-profile-link {
+  border:0;
+  padding:0;
+  background:transparent;
+  text-align:right;
+  color:var(--text);
+  cursor:pointer;
+  font:inherit;
+}
+.leaderboard-profile-link:hover { color:var(--purple-light); text-decoration:underline; }
+.live-game-card { display:flex; flex-direction:column; gap:10px; }
+.live-game-card .button { align-self:flex-start; }
+@media (max-width: 620px) {
+  .profile-game-row { grid-template-columns:1fr 1fr; }
+  .profile-game-row .button { grid-column:1 / -1; width:100%; }
+  .player-profile-card { padding:22px 14px; }
+}

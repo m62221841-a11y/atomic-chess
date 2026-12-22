@@ -319,6 +319,9 @@
       modal.classList.remove("hidden");
       modal.classList.add("active");
     }
+    window.dispatchEvent(new CustomEvent("atomic:open-profile", {
+      detail: { user: state.currentUser }
+    }));
   }
 
   function initialize() {

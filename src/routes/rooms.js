@@ -119,6 +119,35 @@ router.get("/public", async (req, res, next) => {
   }
 });
 
+// PUBLIC LIVE GAMES AVAILABLE FOR SPECTATING
+router.get("/live", async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT r.room_code, r.time_control, g.started_at,
+              white.username AS white_username,
+              white.display_name AS white_display_name,
+              black.username AS black_username,
+              black.display_name AS black_display_name,
+              white.rating AS white_rating,
+              black.rating AS black_rating
+       FROM rooms r
+       JOIN games g ON g.room_id = r.id AND g.status = 'playing'
+       JOIN users white ON white.id = r.white_player_id
+       JOIN users black ON black.id = r.black_player_id
+       WHERE r.status = 'playing'
+         AND r.visibility = 'public'
+         AND r.white_player_id <> $1
+         AND r.black_player_id <> $1
+       ORDER BY g.started_at DESC
+       LIMIT 40`,
+      [req.user.id]
+    );
+    return res.json({ games: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // GET MY ACTIVE ROOMS
 router.get("/mine", async (req, res, next) => {
   try {
@@ -139,6 +168,64 @@ router.get("/mine", async (req, res, next) => {
     return res.json({ rooms: result.rows });
   } catch (error) {
     next(error);
+  }
+});
+
+// INVITE AN ACCEPTED FRIEND TO A PRIVATE ROOM
+router.post("/invite/:username", async (req, res, next) => {
+  const username = String(req.params.username || "").trim();
+  if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+    return res.status(400).json({ error: "نام کاربری معتبر نیست." });
+  }
+  const timeControl = String(req.body?.timeControl || "10+0");
+  if (!ALLOWED_TIME_CONTROLS.includes(timeControl)) {
+    return res.status(400).json({ error: "زمان بازی معتبر نیست." });
+  }
+  try {
+    const friend = await pool.query(
+      `SELECT u.id, u.username
+       FROM users u
+       JOIN friend_requests fr
+         ON fr.status = 'accepted'
+        AND ((fr.requester_id = $1 AND fr.addressee_id = u.id)
+          OR (fr.addressee_id = $1 AND fr.requester_id = u.id))
+       WHERE LOWER(u.username) = LOWER($2) AND u.is_banned = FALSE
+       LIMIT 1`,
+      [req.user.id, username]
+    );
+    if (!friend.rows[0]) {
+      return res.status(403).json({ error: "فقط می‌توانی دوست تأییدشده‌ات را دعوت کنی." });
+    }
+
+    let room;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const code = createRoomCode();
+      try {
+        const created = await pool.query(
+          `INSERT INTO rooms (room_code, owner_id, white_player_id, status, visibility, time_control)
+           VALUES ($1, $2, $2, 'waiting', 'private', $3)
+           RETURNING id, room_code`,
+          [code, req.user.id, timeControl]
+        );
+        room = created.rows[0];
+        break;
+      } catch (error) {
+        if (error.code !== "23505") throw error;
+      }
+    }
+    if (!room) return res.status(503).json({ error: "ساخت اتاق ناموفق بود." });
+
+    const inviteLink = getRoomLink(room.room_code, req);
+    await pool.query(
+      `INSERT INTO notifications (user_id, type, title, body, data)
+       VALUES ($1, 'game_invite', 'دعوت به بازی شطرنج', $2, $3::jsonb)`,
+      [friend.rows[0].id,
+        (req.user.display_name || req.user.username) + " تو را به یک بازی شطرنج دعوت کرده است.",
+        JSON.stringify({ roomCode: room.room_code, inviteLink, fromUsername: req.user.username })]
+    );
+    return res.status(201).json({ roomCode: room.room_code, inviteLink, message: "دعوت بازی برای دوستت فرستاده شد." });
+  } catch (error) {
+    return next(error);
   }
 });
 
