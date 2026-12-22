@@ -332,10 +332,9 @@ async function completeTournamentMatch(client, roomId, result) {
   if (updated.rowCount === 0) return;
 
   const remaining = await client.query(
-    `SELECT COUNT(*)::INTEGER AS count
-     FROM tournament_matches
-     WHERE tournament_id = $1
-       AND status <> 'finished'`,
+    `SELECT
+       (SELECT COUNT(*) FROM tournament_matches WHERE tournament_id = $1 AND status <> 'finished')::INTEGER
+       + (SELECT COUNT(*) FROM tournament_bot_matches WHERE tournament_id = $1 AND status <> 'finished')::INTEGER AS count`,
     [match.tournament_id]
   );
 
