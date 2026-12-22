@@ -23,6 +23,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
   let history = [];
   let lastMove = null;
   let tournamentResultSent = false;
+  const activeBotAnimations = new Set();
 
   const $ = (id) => document.getElementById(id);
 
@@ -271,6 +272,43 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
   }
 
 
+  function captureBotPiece(square) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+    const source = $("ac-bot-board")?.querySelector('[data-square="' + square + '"] .ac-bot-piece-image');
+    if (!source) return null;
+    return { image: source.cloneNode(true), rect: source.getBoundingClientRect() };
+  }
+
+  function animateBotPiece(snapshot, to) {
+    if (!snapshot) return;
+    const destination = $("ac-bot-board")?.querySelector('[data-square="' + to + '"] .ac-bot-piece-image');
+    if (!destination) return;
+    const endRect = destination.getBoundingClientRect();
+    const clone = snapshot.image;
+    clone.style.opacity = "1";
+    Object.assign(clone.style, {
+      position: "fixed", left: snapshot.rect.left + "px", top: snapshot.rect.top + "px",
+      width: snapshot.rect.width + "px", height: snapshot.rect.height + "px",
+      margin: "0", zIndex: "10000", pointerEvents: "none", transformOrigin: "top left",
+      willChange: "transform"
+    });
+    document.body.appendChild(clone);
+    destination.style.opacity = "0";
+    const animation = clone.animate([
+      { transform: "translate(0,0) scale(1)" },
+      { transform: "translate(" + (endRect.left - snapshot.rect.left) + "px," +
+        (endRect.top - snapshot.rect.top) + "px) scale(" + (endRect.width / snapshot.rect.width) + ")" }
+    ], { duration: 300, easing: "cubic-bezier(.2,.72,.22,1)", fill: "both" });
+    const cleanup = () => {
+      activeBotAnimations.delete(animation);
+      clone.remove();
+      if (destination.isConnected) destination.style.opacity = "";
+    };
+    activeBotAnimations.add(animation);
+    animation.onfinish = cleanup;
+    animation.oncancel = cleanup;
+  }
+
   function showBotResultOverlay() {
     const result = game.isCheckmate() ? (game.turn() === "w" ? "loss" : "win") : "draw";
     const title = result === "win" ? "پیروزی!" : result === "loss" ? "باختی!" : "بازی مساوی شد";
@@ -286,11 +324,32 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
         <h2>${title}</h2>
         <p>${detail}</p>
         <div class="ac-bot-actions">
+          <button type="button" data-copy-pgn>کپی PGN</button>
           <button type="button" class="ac-bot-primary" data-restart>بازی دوباره</button>
           <button type="button" data-home>بازگشت به خانه</button>
         </div>
       </section>`;
     document.body.appendChild(overlay);
+    overlay.querySelector("[data-copy-pgn]")?.addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      const pgn = game.pgn();
+      try {
+        await navigator.clipboard.writeText(pgn);
+        button.textContent = "کپی شد";
+        window.showToast?.("PGN بازی کپی شد.", "success");
+      } catch {
+        const field = document.createElement("textarea");
+        field.value = pgn;
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        field.remove();
+        button.textContent = copied ? "کپی شد" : "کپی PGN";
+        window.showToast?.(copied ? "PGN بازی کپی شد." : "کپی PGN انجام نشد.", copied ? "success" : "error");
+      }
+    });
     overlay.querySelector("[data-restart]")?.addEventListener("click", () => {
       game.reset(); history = []; selected = null; lastMove = null; botBusy = false;
       overlay.remove(); render();
@@ -416,6 +475,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
           return;
         }
       }
+      const movingVisual = captureBotPiece(selected);
       const beforeFen = game.fen();
       const move = game.move({from:selected,to:square,...(promotion ? {promotion} : {})});
       const afterFen = game.fen();
@@ -425,6 +485,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       annotateBotMove(beforeFen, afterFen, move, historyIndex);
       selected = null;
       render();
+      animateBotPiece(movingVisual, move.to);
       if (!game.isGameOver()) window.setTimeout(playBot,80);
       return;
     }
@@ -440,6 +501,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     window.setTimeout(() => {
       const move = chooseBotMove();
       if (move) {
+        const movingVisual = captureBotPiece(move.from);
         const beforeFen = game.fen();
         const played = game.move({from:move.from,to:move.to,promotion:move.promotion||"q"});
         if (played) {
@@ -451,6 +513,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       }
       botBusy = false;
       render();
+      if (move && game.history().length) animateBotPiece(movingVisual, move.to);
     },30);
   }
 
