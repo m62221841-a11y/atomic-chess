@@ -9,6 +9,7 @@
   const params = new URLSearchParams(window.location.search);
   const roomCode = (params.get("room") || "").trim().toUpperCase();
   const alreadyJoined = params.get("joined") === "1";
+  const isSpectator = params.get("spectator") === "1";
 
   const $ = (id) => document.getElementById(id);
 
@@ -2275,7 +2276,7 @@
 
   async function joinGame() {
     const response = await emitWithAck(
-      "game:join",
+      isSpectator ? "game:watch" : "game:join",
       { roomCode }
     );
 
@@ -2303,17 +2304,11 @@
     const opponentColor = $("ag-opponent-color");
 
     if (myColor) {
-      myColor.textContent =
-        playerColor === "white"
-          ? "مهره سفید"
-          : "مهره سیاه";
+      myColor.textContent = isSpectator ? "تماشاگر" : (playerColor === "white" ? "مهره سفید" : "مهره سیاه");
     }
 
     if (opponentColor) {
-      opponentColor.textContent =
-        playerColor === "white"
-          ? "مهره سیاه"
-          : "مهره سفید";
+      opponentColor.textContent = isSpectator ? "تماشای زنده" : (playerColor === "white" ? "مهره سیاه" : "مهره سفید");
     }
 
     await loadChatHistory();
