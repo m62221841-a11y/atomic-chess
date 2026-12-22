@@ -33,19 +33,20 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/css/style.css?v=20261223-unified-polish">
+  <link rel="stylesheet" href="/css/style.css?v=20261223-atomic-v2">
 
   <script src="/socket.io/socket.io.js" defer></script>
-  <script src="/js/language.js?v=20261223-unified-polish" defer></script>
+  <script src="/js/language.js?v=20261223-atomic-v2" defer></script>
 
   <script type="module" src="/js/move-analysis.js"></script>
   <script src="/js/auth.js?v=20261223-unified-polish" defer></script>
   <script src="/js/game.js?v=20261223-unified-polish" defer></script>
   <script type="module" src="/js/bot.js?v=20261223-unified-polish"></script>
-  <script src="/js/app.js?v=20261223-unified-polish" defer></script>
+  <script src="/js/app.js?v=20261223-atomic-v2" defer></script>
   <script src="/js/tournaments.js" defer></script>
   <script src="/js/competitions.js" defer></script>
-  <script src="/js/social.js?v=20261223-unified-polish" defer></script>
+  <script src="/js/social.js?v=20261223-atomic-v2" defer></script>
+  <script src="/js/seasonal.js?v=20261223-atomic-v2" defer></script>
   <script src="/js/account-recovery.js" defer></script>
 </head>
 
@@ -385,6 +386,13 @@
           </form>
         </div>
 
+        <section class="tournament-create-card season-standings-card">
+          <div class="section-heading">
+            <div><h3>رتبه‌بندی فصل جاری</h3><p class="section-note" id="current-season-label"></p></div>
+          </div>
+          <div id="current-season-standings" class="season-standings-list">در حال دریافت جدول فصل...</div>
+        </section>
+
         <div class="tournament-grid" id="tournaments-list">
           <div class="empty-state"><p>در حال دریافت لیگ‌ها...</p></div>
         </div>
@@ -436,6 +444,7 @@
         </div>
         <div class="tournament-create-card">
           <h3>ساخت تورنمنت</h3>
+          <button class="button button-outline" id="create-atomic-cup" type="button">ساخت جام Atomic</button>
           <form id="create-competition-form" class="tournament-create-form">
             <div><label for="competition-name">نام تورنمنت</label><input id="competition-name" name="name" minlength="3" maxlength="60" required></div>
             <div><label for="competition-description">توضیحات</label><input id="competition-description" name="description" maxlength="300"></div>
@@ -489,6 +498,10 @@
           </form>
         </div>
         <div id="clubs-list" class="tournament-grid">در حال دریافت کلن‌ها...</div>
+        <section class="tournament-create-card clan-standings-card">
+          <h3>رقابت کلن‌ها</h3>
+          <div id="club-leaderboard" class="season-standings-list">در حال دریافت رتبه‌بندی کلن‌ها...</div>
+        </section>
         <section class="club-chat-panel hidden" id="club-chat-panel" aria-live="polite">
           <div class="section-heading">
             <div><span class="section-kicker">گفت‌وگوی اعضا</span><h3 id="club-chat-title">چت کلن</h3></div>
@@ -705,6 +718,34 @@
           </div>
         </div>
         <p id="profile-bio" class="profile-bio">هنوز معرفی‌ای ثبت نشده است.</p>
+
+        <section class="profile-xp-card" id="profile-xp-card" aria-label="امتیاز تجربه">
+          <div class="profile-xp-heading">
+            <strong id="profile-level">سطح ۱</strong>
+            <span id="profile-xp-total">۰ امتیاز تجربه</span>
+          </div>
+          <div class="profile-xp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+            <span id="profile-xp-progress"></span>
+          </div>
+          <small id="profile-xp-next">۱۰۰ XP تا سطح بعدی</small>
+        </section>
+
+        <section class="profile-social-actions hidden" id="profile-social-actions">
+          <div class="profile-social-counts" id="profile-follow-count"></div>
+          <div class="profile-social-buttons">
+            <button type="button" class="button button-primary" id="profile-follow-button">دنبال کردن</button>
+            <button type="button" class="button button-outline" id="profile-block-button">مسدود کردن</button>
+            <button type="button" class="button button-outline" id="profile-report-button">گزارش بازیکن</button>
+          </div>
+          <label for="profile-report-reason">دلیل گزارش</label>
+          <select id="profile-report-reason">
+            <option value="other">سایر</option>
+            <option value="harassment">رفتار آزاردهنده</option>
+            <option value="cheating">تقلب</option>
+            <option value="spam">هرزنامه</option>
+            <option value="inappropriate">محتوای نامناسب</option>
+          </select>
+        </section>
 
         <section class="profile-extra-section" id="profile-achievements-section">
           <h3>مدال‌ها و دستاوردها</h3>
