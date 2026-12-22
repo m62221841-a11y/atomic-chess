@@ -561,7 +561,7 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
 
     return res.json({
       message: "لیگ آغاز شد. برنامه همه دورها ساخته شده است.",
-      rounds: rounds.length,
+      rounds: scheduledRounds.length,
       matches: matchCount + botMatchCount,
       humanMatches: matchCount,
       botMatches: botMatchCount
