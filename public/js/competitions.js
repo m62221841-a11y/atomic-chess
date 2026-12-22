@@ -120,6 +120,30 @@
             const actions = document.createElement("div");
             actions.className = "tournament-card-actions";
 
+            if (Number(tournament.entry_amount || 0) <= 0) {
+              const joinFree = document.createElement("button");
+              joinFree.type = "button";
+              joinFree.className = "button button-primary";
+              joinFree.textContent = "ثبت‌نام رایگان";
+              joinFree.addEventListener("click", async () => {
+                if (!requireLogin()) return;
+                joinFree.disabled = true;
+                try {
+                  const result = await request(API + "/" + tournament.id + "/join", { method: "POST", body: {} });
+                  toast(result.message || "ثبت‌نام با موفقیت انجام شد.", "success");
+                  await load();
+                } catch (error) {
+                  toast(error.message, "error");
+                } finally {
+                  joinFree.disabled = false;
+                }
+              });
+              actions.append(joinFree);
+              card.append(actions);
+              box.append(card);
+              return;
+            }
+
             const success = document.createElement("button");
             success.type = "button";
             success.className = "button button-primary";
