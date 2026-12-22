@@ -28,7 +28,7 @@
     // Prevent the home page and its purple theme from flashing before a room opens.
     (() => {
       const params = new URLSearchParams(location.search);
-      if (params.has("room") && params.get("joined") === "1") {
+      if (params.has("room")) {
         document.documentElement.classList.add("ac-room-route");
       }
     })();
