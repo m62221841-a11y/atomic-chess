@@ -20,6 +20,7 @@ async function loadUser(req) {
       games_won,
       games_lost,
       games_drawn,
+      experience_points,
       is_verified,
       is_banned,
       created_at
