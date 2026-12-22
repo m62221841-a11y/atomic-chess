@@ -298,6 +298,48 @@
     });
   }
 
+  function renderTournamentRoster(tournament, standings, bots) {
+    const box = $("tournament-roster");
+    const tools = $("tournament-owner-tools");
+    if (!box || !tools) return;
+    const isOwner = state.currentUser && String(state.currentUser.id) === String(tournament.owner_id);
+    tools.classList.toggle("hidden", !isOwner || tournament.status !== "registration");
+    box.replaceChildren();
+    (standings || []).forEach((player) => {
+      const row = document.createElement("article"); row.className = "tournament-match";
+      const label = document.createElement("span"); label.textContent = player.display_name + " (@" + player.username + ")"; row.append(label);
+      if (isOwner && tournament.status === "registration" && String(player.user_id) !== String(tournament.owner_id)) {
+        row.append(makeButton("حذف", "button button-outline", async () => {
+          try { await request("/" + tournament.id + "/players/" + player.user_id, {method:"DELETE"}); notify("بازیکن حذف شد.","success"); await loadTournamentDetails(tournament.id); await loadTournaments(); }
+          catch (error) { notify(error.message,"error"); }
+        }));
+      }
+      box.append(row);
+    });
+    (bots || []).forEach((bot) => {
+      const row = document.createElement("article"); row.className = "tournament-match";
+      const label = document.createElement("span"); label.textContent = bot.display_name + " · سطح " + bot.difficulty; row.append(label);
+      if (isOwner && tournament.status === "registration") {
+        const select = document.createElement("select");
+        [1,2,3,4].forEach((level) => { const option = document.createElement("option"); option.value = String(level); option.textContent = ["آسان","متوسط","سخت","حرفه‌ای"][level-1]; option.selected = level === Number(bot.difficulty); select.append(option); });
+        select.addEventListener("change", async () => { try { await request("/"+tournament.id+"/bots/"+bot.id,{method:"PATCH",body:{difficulty:Number(select.value)}}); await loadTournamentDetails(tournament.id); } catch(error) { notify(error.message,"error"); } });
+        row.append(select, makeButton("حذف بات", "button button-outline", async () => { try { await request("/"+tournament.id+"/bots/"+bot.id,{method:"DELETE"}); await loadTournamentDetails(tournament.id); } catch(error) { notify(error.message,"error"); } }));
+      }
+      box.append(row);
+    });
+    const code = $("tournament-invite-code");
+    if (code) code.textContent = isOwner && tournament.is_private ? "کد دعوت خصوصی: " + tournament.invite_code : "";
+  }
+
+  async function manageTournamentRoster(kind) {
+    const id = state.activeTournamentId; if (!id) return;
+    try {
+      if (kind === "bot") await request("/"+id+"/bots",{method:"POST",body:{difficulty:Number($("tournament-bot-difficulty").value)}});
+      if (kind === "player") { await request("/"+id+"/players",{method:"POST",body:{username:$("tournament-add-player-name").value.trim()}}); $("tournament-add-player-name").value=""; }
+      if (kind === "invite") { await request("/"+id+"/invite",{method:"POST",body:{username:$("tournament-invite-player-name").value.trim()}}); $("tournament-invite-player-name").value=""; }
+      notify("فهرست لیگ به‌روزرسانی شد.","success"); await loadTournamentDetails(id); await loadTournaments();
+    } catch(error) { notify(error.message,"error"); }
+  }
   async function loadTournamentDetails(id) {
     try {
       const data = await request(`/${id}`);
@@ -312,6 +354,7 @@
 
       renderStandings(data.standings || []);
       renderMatches(data.matches || []);
+      renderTournamentRoster(tournament, data.standings || [], data.bots || []);
 
       $("tournament-details").classList.remove("hidden");
       $("tournament-details").scrollIntoView({
@@ -340,7 +383,10 @@
           name: formData.get("name"),
           description: formData.get("description"),
           maxPlayers: Number(formData.get("maxPlayers")),
-          timeControl: formData.get("timeControl")
+          timeControl: formData.get("timeControl"),
+          format: formData.get("format"),
+          isPrivate: formData.get("privacy") === "private",
+          prizeDescription: formData.get("prizeDescription")
         }
       });
 
@@ -357,6 +403,9 @@
 
   async function initialize() {
     $("create-tournament-form")?.addEventListener("submit", createTournament);
+    $("tournament-add-bot")?.addEventListener("click", () => manageTournamentRoster("bot"));
+    $("tournament-add-player-form")?.addEventListener("submit", (event) => { event.preventDefault(); manageTournamentRoster("player"); });
+    $("tournament-invite-player-form")?.addEventListener("submit", (event) => { event.preventDefault(); manageTournamentRoster("invite"); });
     $("refresh-tournaments-button")?.addEventListener("click", loadTournaments);
     $("close-tournament-details")?.addEventListener("click", () => {
       $("tournament-details")?.classList.add("hidden");
