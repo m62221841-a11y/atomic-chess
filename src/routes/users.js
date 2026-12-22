@@ -26,8 +26,7 @@ router.get("/leaderboard", async (req, res, next) => {
          games_played,
          games_won,
          games_lost,
-         games_drawn,
-         experience_points
+         games_drawn
        FROM users
        WHERE is_banned = FALSE
        ORDER BY rating DESC, games_won DESC
