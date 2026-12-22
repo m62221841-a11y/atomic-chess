@@ -14,7 +14,7 @@ function translate(value, lang) {
  return result ? value.replace(key,result) : value;
 }
 function walk(node,lang) {
- if(node.nodeType===Node.TEXT_NODE){ if(!textOriginal.has(node)) textOriginal.set(node,node.nodeValue); node.nodeValue=translate(textOriginal.get(node),lang); return; }
+ if(node.nodeType===Node.TEXT_NODE){ if(!textOriginal.has(node)) textOriginal.set(node,node.nodeValue); const next=translate(textOriginal.get(node),lang); if(node.nodeValue!==next)node.nodeValue=next; return; }
  if(node.nodeType!==Node.ELEMENT_NODE)return;
  if(!attrOriginal.has(node))attrOriginal.set(node,{});
  const saved=attrOriginal.get(node);
