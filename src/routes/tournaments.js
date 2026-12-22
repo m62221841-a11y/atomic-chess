@@ -131,7 +131,7 @@ router.post("/", requireAuth, async (req, res, next) => {
   }
 
   if (!Number.isInteger(demoEntryAmount) || demoEntryAmount < 0 || demoEntryAmount > 100000000 || !Number.isInteger(prizeAmount) || prizeAmount < 0 || prizeAmount > 1000000000) {
-    return res.status(400).json({ error: "مبلغ ورودی آزمایشی باید بین صفر تا یک میلیون تومان باشد." });
+    return res.status(400).json({ error: "مبلغ ورودی یا جایزه از محدوده مجاز بیشتر است." });
   }
 
   if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 12) {
@@ -182,7 +182,7 @@ router.post("/", requireAuth, async (req, res, next) => {
     await client.query("COMMIT");
 
     return res.status(201).json({
-      message: "لیگ ساخته شد و شما به آن پیوستید.",
+      message: category === "competition" ? "تورنمنت ساخته شد و شما ثبت‌نام شدید." : "لیگ رایگان ساخته شد و شما به آن پیوستید.",
       tournament
     });
   } catch (error) {
