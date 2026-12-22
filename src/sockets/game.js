@@ -2,6 +2,7 @@
 "use strict";
 
 const { pool } = require("../config/database");
+const crypto = require("crypto");
 
 const {
   createGame,
@@ -298,55 +299,96 @@ async function updatePlayerRatings(client, game, result) {
 
 async function completeTournamentMatch(client, roomId, result) {
   const matchResult = await client.query(
-    `SELECT
-       tournament_id,
-       white_player_id,
-       black_player_id
-     FROM tournament_matches
-     WHERE room_id = $1
-     FOR UPDATE`,
+    "SELECT tournament_id, round_number, white_player_id, black_player_id FROM tournament_matches WHERE room_id = $1 FOR UPDATE",
     [roomId]
   );
-
   const match = matchResult.rows[0];
   if (!match) return;
 
-  const winnerId =
-    result === "white_win"
-      ? match.white_player_id
-      : result === "black_win"
-        ? match.black_player_id
-        : null;
+  const winnerId = result === "white_win" ? match.white_player_id
+    : result === "black_win" ? match.black_player_id : null;
 
   const updated = await client.query(
-    `UPDATE tournament_matches
-     SET status = 'finished',
-         result = $1,
-         winner_id = $2,
-         finished_at = NOW()
-     WHERE room_id = $3
-       AND status = 'pending'`,
+    "UPDATE tournament_matches SET status='finished', result=$1, winner_id=$2, finished_at=NOW() WHERE room_id=$3 AND status='pending'",
     [result, winnerId, roomId]
   );
+  if (!updated.rowCount) return;
 
-  if (updated.rowCount === 0) return;
-
-  const remaining = await client.query(
-    `SELECT
-       (SELECT COUNT(*) FROM tournament_matches WHERE tournament_id = $1 AND status <> 'finished')::INTEGER
-       + (SELECT COUNT(*) FROM tournament_bot_matches WHERE tournament_id = $1 AND status <> 'finished')::INTEGER AS count`,
+  const tournamentResult = await client.query(
+    "SELECT id, owner_id, time_control, format FROM tournaments WHERE id=$1 FOR UPDATE",
     [match.tournament_id]
   );
+  const tournament = tournamentResult.rows[0];
+  if (!tournament) return;
 
-  if (remaining.rows[0].count === 0) {
-    await client.query(
-      `UPDATE tournaments
-       SET status = 'completed',
-           completed_at = NOW()
-       WHERE id = $1
-         AND status = 'in_progress'`,
-      [match.tournament_id]
+  if (tournament.format === "single_elimination") {
+    if (!winnerId) {
+      const roomCode = crypto.randomBytes(4).toString("hex").toUpperCase();
+      const room = await client.query(
+        "INSERT INTO rooms(room_code,owner_id,white_player_id,black_player_id,status,visibility,time_control) VALUES($1,$2,$3,$4,'playing','private',$5) RETURNING id",
+        [roomCode,tournament.owner_id,match.white_player_id,match.black_player_id,tournament.time_control]
+      );
+      await client.query(
+        "INSERT INTO tournament_matches(tournament_id,round_number,room_id,white_player_id,black_player_id) VALUES($1,$2,$3,$4,$5)",
+        [match.tournament_id,match.round_number,room.rows[0].id,match.white_player_id,match.black_player_id]
+      );
+      return;
+    }
+
+    const pendingRound = await client.query(
+      "SELECT COUNT(*)::int AS count FROM tournament_matches WHERE tournament_id=$1 AND round_number=$2 AND status<>'finished'",
+      [match.tournament_id,match.round_number]
     );
+    if (pendingRound.rows[0].count > 0) return;
+
+    const winners = await client.query(
+      "SELECT winner_id AS user_id FROM tournament_matches WHERE tournament_id=$1 AND round_number=$2 AND winner_id IS NOT NULL ORDER BY id",
+      [match.tournament_id,match.round_number]
+    );
+    const byes = await client.query(
+      "SELECT user_id FROM tournament_bye_advancements WHERE tournament_id=$1 AND round_number=$2 ORDER BY id",
+      [match.tournament_id,match.round_number]
+    );
+    const advancing = [...winners.rows, ...byes.rows].map(row => String(row.user_id));
+    if (advancing.length <= 1) {
+      const pendingBots = await client.query(
+        "SELECT COUNT(*)::int AS count FROM tournament_bot_matches WHERE tournament_id=$1 AND status<>'finished'",
+        [match.tournament_id]
+      );
+      if (pendingBots.rows[0].count === 0) {
+        await client.query("UPDATE tournaments SET status='completed',completed_at=NOW() WHERE id=$1 AND status='in_progress'",[match.tournament_id]);
+      }
+      return;
+    }
+
+    const nextRound = Number(match.round_number) + 1;
+    if (advancing.length % 2 === 1) {
+      const byeUser = advancing.pop();
+      await client.query(
+        "INSERT INTO tournament_bye_advancements(tournament_id,round_number,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+        [match.tournament_id,nextRound,byeUser]
+      );
+    }
+    for (let i=0;i<advancing.length;i+=2) {
+      const roomCode = crypto.randomBytes(4).toString("hex").toUpperCase();
+      const room = await client.query(
+        "INSERT INTO rooms(room_code,owner_id,white_player_id,black_player_id,status,visibility,time_control) VALUES($1,$2,$3,$4,'playing','private',$5) RETURNING id",
+        [roomCode,tournament.owner_id,advancing[i],advancing[i+1],tournament.time_control]
+      );
+      await client.query(
+        "INSERT INTO tournament_matches(tournament_id,round_number,room_id,white_player_id,black_player_id) VALUES($1,$2,$3,$4,$5)",
+        [match.tournament_id,nextRound,room.rows[0].id,advancing[i],advancing[i+1]]
+      );
+    }
+    return;
+  }
+
+  const remaining = await client.query(
+    "SELECT (SELECT COUNT(*) FROM tournament_matches WHERE tournament_id=$1 AND status<>'finished')::int + (SELECT COUNT(*) FROM tournament_bot_matches WHERE tournament_id=$1 AND status<>'finished')::int AS count",
+    [match.tournament_id]
+  );
+  if (remaining.rows[0].count === 0) {
+    await client.query("UPDATE tournaments SET status='completed',completed_at=NOW() WHERE id=$1 AND status='in_progress'",[match.tournament_id]);
   }
 }
 
