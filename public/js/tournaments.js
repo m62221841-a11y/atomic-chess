@@ -20,7 +20,8 @@
   }
 
   async function request(path = "", options = {}) {
-    const response = await fetch(`${API}${path}`, {
+    const url = path ? `${API}${path}` : `${API}?type=league`;
+    const response = await fetch(url, {
       method: options.method || "GET",
       credentials: "same-origin",
       headers: options.body
@@ -88,8 +89,7 @@
       `سازنده: ${tournament.owner_display_name || tournament.owner_username} · ` +
       `${tournament.participant_count}/${tournament.max_players} شرکت‌کننده · ` +
       `زمان: ${tournament.time_control} · ` +
-      `قالب: ${tournament.format === "single_elimination" ? "حذفی" : tournament.format === "groups" ? "گروهی" : "دوره‌ای"} · ` +
-      `ورودی نمایشی: ${Number(tournament.demo_entry_amount || 0).toLocaleString("fa-IR")} تومان`;
+      `قالب: ${tournament.format === "single_elimination" ? "حذفی" : tournament.format === "groups" ? "گروهی" : "دوره‌ای"} · کاملاً رایگان`;
 
     const actions = document.createElement("div");
     actions.className = "tournament-card-actions";
@@ -414,8 +414,7 @@
           timeControl: formData.get("timeControl"),
           format: formData.get("format"),
           isPrivate: formData.get("privacy") === "private",
-          prizeDescription: formData.get("prizeDescription"),
-          demoEntryAmount: Number(formData.get("demoEntryAmount") || 0)
+          category: "league"
         }
       });
 
