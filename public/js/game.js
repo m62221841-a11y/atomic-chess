@@ -2063,6 +2063,99 @@
         }
       }
 
+      /* Match the site's native dark-purple identity.
+         Keep chessboard squares/pieces and all control geometry untouched. */
+      body.ag-room-active,
+      body.ag-room-waiting {
+        background:
+          radial-gradient(ellipse at 15% 5%, rgba(111,67,190,.16), transparent 36%),
+          radial-gradient(ellipse at 90% 35%, rgba(77,51,140,.13), transparent 38%),
+          #100d1c !important;
+      }
+      .ag-game-screen {
+        --ag-navy: #100d1c;
+        --ag-navy-2: #171327;
+        --ag-panel: #1d1831;
+        --ag-gold: #9465ff;
+        --ag-gold-soft: #b18aff;
+        --ag-muted: #a49bb9;
+        color: #f6f2ff;
+      }
+      .ag-game-screen .ag-game-header,
+      .ag-game-screen .ag-board-panel,
+      .ag-game-screen .ag-panel {
+        background: linear-gradient(145deg, rgba(40,33,62,.98), rgba(29,24,49,.99)) !important;
+        border-color: rgba(148,101,255,.24) !important;
+        box-shadow: 0 18px 48px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.035) !important;
+      }
+      .ag-game-screen .ag-game-header h1,
+      .ag-game-screen .ag-game-header strong,
+      .ag-game-screen .ag-panel h3,
+      .ag-game-screen .ag-clock strong,
+      .ag-game-screen .ag-chat-name {
+        color: #b18aff !important;
+      }
+      .ag-game-screen .ag-panel h3 {
+        border-bottom-color: rgba(148,101,255,.2) !important;
+      }
+      .ag-game-screen .button-primary {
+        background: linear-gradient(135deg,#9465ff,#7044d6) !important;
+        color: #fff !important;
+        border-color: #b18aff !important;
+      }
+      .ag-game-screen .button-outline {
+        border-color: rgba(148,101,255,.48) !important;
+        color: #c5aaff !important;
+        background: rgba(148,101,255,.08) !important;
+      }
+      .ag-game-screen .ag-status,
+      .ag-game-screen .ag-clock,
+      .ag-game-screen .ag-chat-form input,
+      .ag-game-screen .ag-voice-panel {
+        background: #171327 !important;
+        border-color: rgba(148,101,255,.22) !important;
+        color: #f6f2ff !important;
+      }
+      .ag-game-screen .ag-chat-list { background: rgba(16,13,28,.72) !important; }
+      .ag-game-screen .ag-chat-message { background: #28213e !important; color: #f6f2ff !important; }
+      .ag-game-screen .ag-status { color: #c5aaff !important; }
+      .ag-game-screen .ag-move-number { color: #a49bb9 !important; }
+      .ag-game-screen .ag-move-quality {
+        color: #c5aaff !important;
+        background: rgba(148,101,255,.12) !important;
+        border-color: rgba(148,101,255,.3) !important;
+      }
+      .ag-waiting-card {
+        background: linear-gradient(145deg,#28213e,#171327) !important;
+        border-color: rgba(148,101,255,.35) !important;
+        box-shadow: 0 18px 48px rgba(0,0,0,.34), 0 0 34px rgba(148,101,255,.08) !important;
+      }
+      .ag-waiting-icon,
+      .ag-waiting-card h2,
+      .ag-waiting-code {
+        color: #b18aff !important;
+      }
+      .ag-waiting-card p { color: #a49bb9 !important; }
+      #ag-result-overlay .ag-result-card {
+        background: linear-gradient(145deg,#28213e,#171327) !important;
+        border-color: rgba(148,101,255,.4) !important;
+      }
+      #ag-result-overlay .ag-result-symbol {
+        color: #c5aaff !important;
+        background: rgba(148,101,255,.13) !important;
+        border-color: rgba(148,101,255,.35) !important;
+      }
+      #ag-result-overlay h2 { color: #b18aff !important; }
+      #ag-result-overlay button {
+        background: linear-gradient(135deg,#9465ff,#7044d6) !important;
+        color: #fff !important;
+        border-color: #b18aff !important;
+      }
+      #ag-result-overlay button.ag-result-secondary {
+        background: rgba(255,255,255,.06) !important;
+        color: #c5aaff !important;
+      }
+
     `;
 
     document.head.appendChild(style);
