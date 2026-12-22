@@ -410,6 +410,28 @@ router.post("/:id/join", requireAuth, async (req, res, next) => {
   }
 });
 
+
+router.post("/join-by-code", requireAuth, async (req,res,next) => {
+  const code=String(req.body?.inviteCode||"").trim().toUpperCase();
+  if(!/^[A-F0-9]{10}$/.test(code)) return res.status(400).json({error:"کد دعوت معتبر نیست."});
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found=await client.query("SELECT id,status,max_players FROM tournaments WHERE invite_code=$1 AND is_private=TRUE FOR UPDATE",[code]);
+    const tournament=found.rows[0];
+    if(!tournament){await client.query("ROLLBACK");return res.status(404).json({error:"لیگ خصوصی با این کد پیدا نشد."});}
+    if(tournament.status!=="registration"){await client.query("ROLLBACK");return res.status(409).json({error:"ثبت‌نام این لیگ بسته شده است."});}
+    const existing=await client.query("SELECT 1 FROM tournament_players WHERE tournament_id=$1 AND user_id=$2",[tournament.id,req.user.id]);
+    if(existing.rowCount){await client.query("COMMIT");return res.json({message:"از قبل عضو این لیگ هستی.",tournamentId:tournament.id});}
+    const count=await client.query("SELECT (SELECT COUNT(*) FROM tournament_players WHERE tournament_id=$1)::int+(SELECT COUNT(*) FROM tournament_bots WHERE tournament_id=$1)::int AS count",[tournament.id]);
+    if(count.rows[0].count>=tournament.max_players){await client.query("ROLLBACK");return res.status(409).json({error:"ظرفیت لیگ تکمیل است."});}
+    await client.query("INSERT INTO tournament_players(tournament_id,user_id) VALUES($1,$2)",[tournament.id,req.user.id]);
+    await client.query("COMMIT");
+    return res.status(201).json({message:"با کد دعوت عضو لیگ شدی.",tournamentId:tournament.id});
+  } catch(error){await client.query("ROLLBACK").catch(()=>{});return next(error);}
+  finally{client.release();}
+});
+
 // Start all scheduled rounds; every pair plays exactly once.
 router.post("/:id/start", requireAuth, async (req, res, next) => {
   const tournamentId = parseId(req.params.id);
