@@ -91,6 +91,7 @@
     <aside class="app-sidebar" id="app-sidebar" aria-label="ناوبری اصلی">
       <button class="sidebar-link active" type="button" data-section="home">⌂ <span>خانه</span></button>
       <button class="sidebar-link" type="button" data-section="rooms">♟ <span>اتاق‌ها</span></button>
+      <button class="sidebar-link" type="button" data-section="live-games">👁 <span>تماشای زنده</span></button>
       <button class="sidebar-link" type="button" data-section="tournaments">♟ <span>لیگ‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="competitions">🏆 <span>تورنمنت‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="social-friends">👥 <span>دوستان</span></button>
@@ -283,6 +284,20 @@
         </div>
       </section>
 
+
+      <!-- Live games to spectate -->
+      <section class="content-section" id="live-games">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">تماشای مسابقات</span>
+            <h2>بازی‌های زنده</h2>
+          </div>
+          <button class="text-button" id="refresh-live-games" type="button">بروزرسانی ↻</button>
+        </div>
+        <div class="tournament-grid" id="live-games-list">
+          <div class="empty-state"><p>در حال دریافت بازی‌های زنده...</p></div>
+        </div>
+      </section>
 
       <!-- Round-robin tournaments -->
       <section class="content-section" id="tournaments">
@@ -679,6 +694,47 @@
             <span>برد</span>
           </div>
         </div>
+        <p id="profile-bio" class="profile-bio">هنوز معرفی‌ای ثبت نشده است.</p>
+
+        <section class="profile-extra-section" id="profile-achievements-section">
+          <h3>مدال‌ها و دستاوردها</h3>
+          <div id="profile-achievements" class="profile-achievements">در حال دریافت...</div>
+        </section>
+
+        <section class="profile-extra-section">
+          <h3>بازی‌های اخیر</h3>
+          <div id="profile-games-history" class="profile-games-history">در حال دریافت...</div>
+          <div id="profile-game-analysis" class="profile-game-analysis hidden"></div>
+        </section>
+
+        <form id="profile-edit-form" class="profile-edit-form hidden">
+          <h3>ویرایش پروفایل</h3>
+          <label for="profile-edit-name">نام نمایشی</label>
+          <input id="profile-edit-name" type="text" minlength="2" maxlength="50" required>
+          <label for="profile-edit-bio">معرفی کوتاه</label>
+          <textarea id="profile-edit-bio" rows="2" maxlength="300" placeholder="چند کلمه درباره خودت"></textarea>
+          <label for="profile-edit-avatar">پیوند تصویر پروفایل (HTTPS)</label>
+          <input id="profile-edit-avatar" type="url" maxlength="500" placeholder="https://...">
+          <button class="button button-primary button-block" type="submit">ذخیره پروفایل</button>
+        </form>
+
+        <section class="profile-extra-section" id="profile-preferences-section">
+          <h3>شخصی‌سازی صفحه شطرنج</h3>
+          <label for="profile-board-theme">رنگ صفحه</label>
+          <select id="profile-board-theme">
+            <option value="green">سبز کلاسیک</option>
+            <option value="blue">آبی</option>
+            <option value="wood">چوبی</option>
+            <option value="slate">خاکستری</option>
+          </select>
+          <label for="profile-piece-style">ظاهر مهره‌ها</label>
+          <select id="profile-piece-style">
+            <option value="classic">کلاسیک</option>
+            <option value="bright">پررنگ</option>
+            <option value="soft">ملایم</option>
+          </select>
+          <button id="save-profile-preferences" class="button button-outline button-block" type="button">ذخیرهٔ ظاهر صفحه</button>
+        </section>
 
         <p class="email-verification-note hidden" id="email-verification-note"></p>
         <button
