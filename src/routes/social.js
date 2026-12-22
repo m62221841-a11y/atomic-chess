@@ -319,6 +319,81 @@ router.post("/clubs/:id/requests/:requestId/respond", requireAuth, async (req, r
   }
 });
 
+
+// Clan chat history. Only current clan members can read messages.
+router.get("/clubs/:id/messages", requireAuth, async (req, res, next) => {
+  const clubId = parseId(req.params.id);
+  const afterId = req.query.after ? parseId(req.query.after) : null;
+  if (!clubId || (req.query.after && !afterId)) {
+    return res.status(400).json({ error: "شناسه کلن یا پیام معتبر نیست." });
+  }
+  try {
+    const member = await pool.query(
+      "SELECT 1 FROM club_members WHERE club_id = $1 AND user_id = $2",
+      [clubId, req.user.id]
+    );
+    if (!member.rows[0]) {
+      return res.status(403).json({ error: "فقط اعضای کلن می‌توانند چت آن را ببینند." });
+    }
+    let result;
+    if (afterId) {
+      result = await pool.query(
+        `SELECT m.id, m.content, m.created_at, u.id AS user_id,
+                u.username, u.display_name
+         FROM club_messages m JOIN users u ON u.id = m.user_id
+         WHERE m.club_id = $1 AND m.id > $2
+         ORDER BY m.id ASC LIMIT 60`,
+        [clubId, afterId]
+      );
+    } else {
+      result = await pool.query(
+        `SELECT * FROM (
+           SELECT m.id, m.content, m.created_at, u.id AS user_id,
+                  u.username, u.display_name
+           FROM club_messages m JOIN users u ON u.id = m.user_id
+           WHERE m.club_id = $1
+           ORDER BY m.id DESC LIMIT 60
+         ) recent ORDER BY id ASC`,
+        [clubId]
+      );
+    }
+    return res.json({ messages: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Send a message to the clan chat.
+router.post("/clubs/:id/messages", requireAuth, async (req, res, next) => {
+  const clubId = parseId(req.params.id);
+  const content = String(req.body?.content || "").trim();
+  if (!clubId) return res.status(400).json({ error: "شناسه کلن معتبر نیست." });
+  if (!content || content.length > 1000) {
+    return res.status(400).json({ error: "پیام باید بین ۱ تا ۱۰۰۰ نویسه باشد." });
+  }
+  try {
+    const member = await pool.query(
+      "SELECT 1 FROM club_members WHERE club_id = $1 AND user_id = $2",
+      [clubId, req.user.id]
+    );
+    if (!member.rows[0]) {
+      return res.status(403).json({ error: "فقط اعضای کلن می‌توانند پیام بفرستند." });
+    }
+    const result = await pool.query(
+      `INSERT INTO club_messages (club_id, user_id, content)
+       VALUES ($1, $2, $3)
+       RETURNING id, content, created_at`,
+      [clubId, req.user.id, content]
+    );
+    return res.status(201).json({
+      message: { ...result.rows[0], user_id: req.user.id,
+        username: req.user.username, display_name: req.user.display_name }
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.get("/notifications", requireAuth, async (req, res, next) => {
   try {
     const result = await pool.query(
