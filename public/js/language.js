@@ -59,7 +59,9 @@ const dict = {
 "۴":"4",
 "۶":"6",
 "۸":"8",
-"۱۰":"10"
+"۱۰":"10",
+"دقیقه":"min",
+"ثانیه":"sec"
 };
 const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]));
 const textOriginal = new WeakMap(), attrOriginal = new WeakMap();
@@ -75,6 +77,10 @@ function translate(value, lang) {
  for (const [source, target] of entries) {
    if (source.length < 2 || !output.includes(source)) continue;
    output = output.split(source).join(target);
+ }
+ if (lang === "en") {
+   const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
+   output = output.replace(/[۰-۹]/g, digit => String(persianDigits.indexOf(digit)));
  }
  return output;
 }
