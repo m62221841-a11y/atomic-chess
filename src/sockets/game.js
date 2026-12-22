@@ -667,6 +667,7 @@ function registerGameSocket(io) {
           throw new Error("فقط حریف می‌تواند به این درخواست پاسخ دهد.");
         }
         if (offer.processing) throw new Error("درخواست بازی مجدد در حال پردازش است.");
+        offer.processing = true;
         if (payload.accept !== true) {
           rematchOffers.delete(roomCode);
           const oldSockets = await io.in(getGameRoom(roomCode)).fetchSockets();
@@ -676,7 +677,6 @@ function registerGameSocket(io) {
           return;
         }
 
-        offer.processing = true;
         let newRoom = null;
         for (let attempt = 0; attempt < 4; attempt++) {
           const newCode = crypto.randomBytes(4).toString("hex").toUpperCase();
@@ -720,6 +720,9 @@ function registerGameSocket(io) {
         const roomResult = await pool.query("SELECT * FROM rooms WHERE room_code = $1", [roomCode]);
         const room = roomResult.rows[0];
         if (!room) throw new Error("اتاق پیدا نشد.");
+        if (room.visibility !== "public" && !getPlayerColor(room, userId)) {
+          throw new Error("تماشای این مسابقه فقط با دعوت خصوصی امکان‌پذیر است.");
+        }
         const gameResult = await pool.query("SELECT * FROM games WHERE room_id = $1 AND status = 'playing' ORDER BY started_at DESC LIMIT 1", [room.id]);
         const gameRow = gameResult.rows[0];
         if (!gameRow) throw new Error("این مسابقه هنوز شروع نشده است.");
