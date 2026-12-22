@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "check": "node -e \"const fs=require('fs');const cp=require('child_process');const path=require('path');function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.name==='node_modules'||e.name==='.git')continue;const p=path.join(dir,e.name);if(e.isDirectory())walk(p);else if(e.isFile()&&p.endsWith('.js'))cp.execFileSync(process.execPath,['--check',p],{stdio:'inherit'});}}walk('.');console.log('JavaScript syntax OK');\"",
+    "check": "node -e \"const fs=require(\\'fs\\'),cp=require(\\'child_process\\'),path=require(\\'path\\');function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.name===\\'node_modules\\'||e.name===\\'.git\\')continue;const p=path.join(dir,e.name);if(e.isDirectory())walk(p);else if(e.isFile()&&p.endsWith(\\'.js\\')){const browser=p.split(path.sep).join(\\'/\\').startsWith(\\'public/js/\\');const r=cp.spawnSync(process.execPath,browser?[\\'--input-type=module\\',\\'--check\\']:[\\'--check\\',p],{input:browser?fs.readFileSync(p,\\'utf8\\'):undefined,encoding:\\'utf8\\'});if(r.stdout)process.stdout.write(r.stdout);if(r.stderr)process.stderr.write(r.stderr);if(r.status!==0)process.exit(r.status||1);}}}walk(\\'.\\');console.log(\\'JavaScript syntax OK\\');\"",
     "test": "node --test"
   },
   "engines": {
