@@ -264,6 +264,30 @@ router.get("/:username", async (req, res, next) => {
   }
 });
 
+// Save a completed bot game for the signed-in player.
+router.post("/me/bot-games", requireAuth, async (req, res, next) => {
+  try {
+    const pgn = String(req.body?.pgn || "").trim();
+    const result = String(req.body?.result || "");
+    const botLevel = Number(req.body?.botLevel || 1);
+    if (!pgn || pgn.length > 20000) {
+      return res.status(400).json({ error: "فایل PGN معتبر نیست." });
+    }
+    if (!["win", "loss", "draw"].includes(result) || !Number.isInteger(botLevel) || botLevel < 1 || botLevel > 4) {
+      return res.status(400).json({ error: "نتیجه یا سطح بات معتبر نیست." });
+    }
+    const saved = await pool.query(
+      `INSERT INTO bot_game_history (user_id, result, pgn, bot_level)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, result, pgn, bot_level, created_at`,
+      [req.user.id, result, pgn, botLevel]
+    );
+    return res.status(201).json({ game: saved.rows[0] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // PLAYER GAME HISTORY
 router.get("/:username/games", async (req, res, next) => {
   try {
@@ -293,31 +317,47 @@ router.get("/:username/games", async (req, res, next) => {
     }
 
     const gamesResult = await pool.query(
-      `SELECT
-         g.id,
-         g.result,
-         g.time_control,
-         g.pgn,
-         g.started_at,
-         g.ended_at,
-         CASE
-           WHEN g.white_player_id = $1 THEN 'white'
-           ELSE 'black'
-         END AS player_color,
-         opponent.username AS opponent_username
-       FROM games g
-       LEFT JOIN users opponent
-         ON opponent.id = CASE
-           WHEN g.white_player_id = $1
-             THEN g.black_player_id
-           ELSE g.white_player_id
-         END
-       WHERE (
-         g.white_player_id = $1
-         OR g.black_player_id = $1
-       )
-       AND g.status = 'finished'
-       ORDER BY g.ended_at DESC NULLS LAST
+      `SELECT *
+       FROM (
+         SELECT
+           g.id,
+           g.result,
+           g.time_control,
+           g.pgn,
+           g.started_at,
+           g.ended_at,
+           CASE WHEN g.white_player_id = $1 THEN 'white' ELSE 'black' END AS player_color,
+           opponent.username AS opponent_username,
+           'human'::text AS game_type
+         FROM games g
+         LEFT JOIN users opponent
+           ON opponent.id = CASE
+             WHEN g.white_player_id = $1 THEN g.black_player_id
+             ELSE g.white_player_id
+           END
+         WHERE (g.white_player_id = $1 OR g.black_player_id = $1)
+           AND g.status = 'finished'
+           AND g.ended_at >= NOW() - INTERVAL '30 days'
+           AND g.ended_at <= NOW()
+
+         UNION ALL
+
+         SELECT
+           bg.id,
+           CASE bg.result WHEN 'win' THEN 'white_win' WHEN 'loss' THEN 'black_win' ELSE 'draw' END AS result,
+           NULL::varchar AS time_control,
+           bg.pgn,
+           bg.created_at AS started_at,
+           bg.created_at AS ended_at,
+           'white'::text AS player_color,
+           'Atomic Chess Bot'::text AS opponent_username,
+           'bot'::text AS game_type
+         FROM bot_game_history bg
+         WHERE bg.user_id = $1
+           AND bg.created_at >= NOW() - INTERVAL '30 days'
+           AND bg.created_at <= NOW()
+       ) AS recent_games
+       ORDER BY ended_at DESC NULLS LAST
        LIMIT 30`,
       [user.id]
     );

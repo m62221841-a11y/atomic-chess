@@ -381,6 +381,7 @@
 
     } catch (error) {
       state.joiningInvitation = false;
+      document.documentElement.classList.remove("ac-room-route");
       window.showToast(error.message, "error");
     }
   }
@@ -395,6 +396,7 @@
     const normalizedCode = code.trim().toUpperCase();
 
     if (!/^[A-F0-9]{6,8}$/.test(normalizedCode)) {
+      document.documentElement.classList.remove("ac-room-route");
       window.showToast("لینک دعوت معتبر نیست.", "error");
       return true;
     }
@@ -409,6 +411,7 @@
       if (state.currentUser || window.AtomicAuth?.isLoggedIn) {
         await joinInvitationRoom();
       } else {
+        document.documentElement.classList.remove("ac-room-route");
         window.showToast(
           "برای ورود به اتاق ابتدا وارد حساب کاربری شو.",
           "info"
@@ -417,6 +420,7 @@
         window.AtomicAuth?.openAuthModal("login");
       }
     } catch (error) {
+      document.documentElement.classList.remove("ac-room-route");
       window.showToast(error.message, "error");
     }
 
@@ -593,7 +597,9 @@
           const row = document.createElement("article");
           row.className = "profile-game-row";
           const opponent = document.createElement("strong");
-          opponent.textContent = "مقابل @" + (game.opponent_username || "بازیکن ناشناس");
+          opponent.textContent = game.game_type === "bot"
+            ? "مقابل " + (game.opponent_username || "Atomic Chess Bot")
+            : "مقابل @" + (game.opponent_username || "بازیکن ناشناس");
           const result = document.createElement("span");
           const playerWon = (game.player_color === "white" && ["white_win", "1-0"].includes(game.result)) ||
             (game.player_color === "black" && ["black_win", "0-1"].includes(game.result));
@@ -601,7 +607,10 @@
           result.textContent = draw ? "مساوی" : playerWon ? "برد" : "باخت";
           result.className = draw ? "profile-result-draw" : playerWon ? "profile-result-win" : "profile-result-loss";
           const date = document.createElement("small");
-          date.textContent = game.ended_at ? new Date(game.ended_at).toLocaleDateString("fa-IR") : "";
+          const activeLanguage = window.AtomicLanguage?.get?.() || "fa";
+          date.textContent = game.ended_at
+            ? new Date(game.ended_at).toLocaleDateString(activeLanguage === "en" ? "en-US" : "fa-IR")
+            : "";
           const review = document.createElement("button");
           review.type = "button";
           review.className = "button button-outline";
@@ -635,7 +644,28 @@
               output.textContent = "موتور تحلیل در دسترس نیست.";
             }
           });
-          row.append(opponent, result, date, review);
+          const copyPgn = document.createElement("button");
+          copyPgn.type = "button";
+          copyPgn.className = "button button-outline";
+          copyPgn.textContent = "کپی PGN";
+          copyPgn.disabled = !game.pgn;
+          copyPgn.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(game.pgn);
+              window.showToast("PGN بازی کپی شد.", "success");
+            } catch {
+              const field = document.createElement("textarea");
+              field.value = game.pgn || "";
+              field.style.position = "fixed";
+              field.style.opacity = "0";
+              document.body.appendChild(field);
+              field.select();
+              const copied = document.execCommand("copy");
+              field.remove();
+              window.showToast(copied ? "PGN بازی کپی شد." : "کپی PGN انجام نشد.", copied ? "success" : "error");
+            }
+          });
+          row.append(opponent, result, date, review, copyPgn);
           historyBox.append(row);
         });
       }

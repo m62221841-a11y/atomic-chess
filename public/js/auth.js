@@ -8,7 +8,8 @@
     currentUser: null,
     isLoggedIn: false,
     mode: "login",
-    submitting: false
+    submitting: false,
+    currentUserRequest: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -145,6 +146,22 @@
   function renderUser(user) {
     state.currentUser = user || null;
     state.isLoggedIn = Boolean(user);
+    try {
+      if (user) {
+        const safeCache = {
+          id: user.id,
+          username: user.username,
+          display_name: user.display_name,
+          avatar_url: user.avatar_url,
+          rating: user.rating,
+          games_played: user.games_played,
+          games_won: user.games_won
+        };
+        localStorage.setItem("atomic-chess-user-cache", JSON.stringify(safeCache));
+      } else {
+        localStorage.removeItem("atomic-chess-user-cache");
+      }
+    } catch {}
 
     setVisible($("login-button"), !user);
     setVisible($("register-button"), !user);
@@ -167,16 +184,21 @@
   }
 
   async function loadCurrentUser() {
-    try {
-      const data = await apiRequest("/me");
-      const user = data.user || null;
-
-      renderUser(user);
-      return user;
-    } catch {
-      renderUser(null);
-      return null;
-    }
+    if (state.currentUserRequest) return state.currentUserRequest;
+    state.currentUserRequest = (async () => {
+      try {
+        const data = await apiRequest("/me");
+        const user = data.user || null;
+        renderUser(user);
+        return user;
+      } catch {
+        renderUser(null);
+        return null;
+      } finally {
+        state.currentUserRequest = null;
+      }
+    })();
+    return state.currentUserRequest;
   }
 
   async function handleAuthSubmit(event) {
@@ -325,6 +347,13 @@
   }
 
   function initialize() {
+    // Paint the last known public profile immediately; /me below remains
+    // authoritative and clears this cache if the session has expired.
+    try {
+      const cached = JSON.parse(localStorage.getItem("atomic-chess-user-cache") || "null");
+      if (cached?.username) renderUser(cached);
+    } catch {}
+
     $("login-button")?.addEventListener("click", () => {
       openAuthModal("login");
     });
