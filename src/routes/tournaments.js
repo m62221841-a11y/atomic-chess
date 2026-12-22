@@ -245,6 +245,7 @@ router.get("/:id", optionalAuth, async (req, res, next) => {
            tm.black_player_id,
            tm.finished_at,
            r.room_code,
+           EXISTS (SELECT 1 FROM games live_game WHERE live_game.room_id = tm.room_id AND live_game.status = 'playing') AS is_live,
            white.username AS white_username,
            white.display_name AS white_display_name,
            black.username AS black_username,
