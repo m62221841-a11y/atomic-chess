@@ -77,6 +77,15 @@ router.post("/friends/requests", requireAuth, async (req, res, next) => {
     if (String(target.rows[0].id) === String(req.user.id)) {
       return res.status(400).json({ error: "نمی‌توانی برای خودت درخواست بفرستی." });
     }
+    const blocked = await pool.query(
+      `SELECT 1 FROM user_blocks
+       WHERE (blocker_id = $1 AND blocked_id = $2)
+          OR (blocker_id = $2 AND blocked_id = $1)
+       LIMIT 1`,
+      [req.user.id, target.rows[0].id]
+    );
+    if (blocked.rowCount) return res.status(403).json({ error: "این ارتباط به‌دلیل تنظیمات مسدودسازی امکان‌پذیر نیست." });
+
     const existing = await pool.query(
       `SELECT id, status, requester_id FROM friend_requests
        WHERE (requester_id = $1 AND addressee_id = $2)
@@ -425,6 +434,169 @@ router.post("/notifications/read", requireAuth, async (req, res, next) => {
       );
     }
     return res.json({ message: "اعلان‌ها به‌روزرسانی شدند." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Public clan standings use average member rating, excluding private clubs.
+router.get("/clubs/leaderboard", async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT c.id, c.name, c.description,
+              COUNT(cm.user_id)::INTEGER AS member_count,
+              COALESCE(ROUND(AVG(u.rating)), 0)::INTEGER AS average_rating,
+              COALESCE(SUM(u.games_won), 0)::BIGINT AS total_wins
+       FROM clubs c
+       JOIN club_members cm ON cm.club_id = c.id
+       JOIN users u ON u.id = cm.user_id AND u.is_banned = FALSE
+       WHERE c.visibility = 'public'
+       GROUP BY c.id
+       HAVING COUNT(cm.user_id) > 0
+       ORDER BY average_rating DESC, total_wins DESC, member_count DESC
+       LIMIT 30`
+    );
+    return res.json({ clubs: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Follow, block and report controls for public player profiles.
+router.get("/players/:username/status", requireAuth, async (req, res, next) => {
+  const username = String(req.params.username || "").trim();
+  if (!USERNAME_RE.test(username)) return res.status(400).json({ error: "نام کاربری معتبر نیست." });
+  try {
+    const target = await pool.query("SELECT id FROM users WHERE LOWER(username)=LOWER($1) AND is_banned=FALSE LIMIT 1", [username]);
+    if (!target.rows[0]) return res.status(404).json({ error: "بازیکن پیدا نشد." });
+    const targetId = target.rows[0].id;
+    const [following, blocked, blockedByThem, counts] = await Promise.all([
+      pool.query("SELECT 1 FROM user_follows WHERE follower_id=$1 AND followed_id=$2", [req.user.id, targetId]),
+      pool.query("SELECT 1 FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", [req.user.id, targetId]),
+      pool.query("SELECT 1 FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", [targetId, req.user.id]),
+      pool.query(`SELECT
+        (SELECT COUNT(*) FROM user_follows WHERE followed_id=$1)::INTEGER AS followers,
+        (SELECT COUNT(*) FROM user_follows WHERE follower_id=$1)::INTEGER AS following`, [targetId])
+    ]);
+    return res.json({
+      following: following.rowCount > 0,
+      blocked: blocked.rowCount > 0,
+      blockedByThem: blockedByThem.rowCount > 0,
+      followers: counts.rows[0].followers,
+      followingCount: counts.rows[0].following
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/players/:username/follow", requireAuth, async (req, res, next) => {
+  const username = String(req.params.username || "").trim();
+  if (!USERNAME_RE.test(username)) return res.status(400).json({ error: "نام کاربری معتبر نیست." });
+  try {
+    const target = await pool.query("SELECT id FROM users WHERE LOWER(username)=LOWER($1) AND is_banned=FALSE LIMIT 1", [username]);
+    if (!target.rows[0]) return res.status(404).json({ error: "بازیکن پیدا نشد." });
+    const targetId = target.rows[0].id;
+    if (String(targetId) === String(req.user.id)) return res.status(400).json({ error: "نمی‌توانی خودت را دنبال کنی." });
+    const blocked = await pool.query(
+      "SELECT 1 FROM user_blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1)",
+      [req.user.id, targetId]
+    );
+    if (blocked.rowCount) return res.status(403).json({ error: "به‌دلیل تنظیمات مسدودسازی امکان دنبال‌کردن وجود ندارد." });
+    await pool.query("INSERT INTO user_follows (follower_id, followed_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [req.user.id, targetId]);
+    return res.status(201).json({ following: true, message: "بازیکن دنبال شد." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete("/players/:username/follow", requireAuth, async (req, res, next) => {
+  const username = String(req.params.username || "").trim();
+  if (!USERNAME_RE.test(username)) return res.status(400).json({ error: "نام کاربری معتبر نیست." });
+  try {
+    await pool.query(
+      `DELETE FROM user_follows f USING users u
+       WHERE f.followed_id=u.id AND f.follower_id=$1 AND LOWER(u.username)=LOWER($2)`,
+      [req.user.id, username]
+    );
+    return res.json({ following: false, message: "دنبال‌کردن لغو شد." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/players/:username/block", requireAuth, async (req, res, next) => {
+  const username = String(req.params.username || "").trim();
+  if (!USERNAME_RE.test(username)) return res.status(400).json({ error: "نام کاربری معتبر نیست." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const target = await client.query("SELECT id FROM users WHERE LOWER(username)=LOWER($1) AND is_banned=FALSE FOR UPDATE", [username]);
+    if (!target.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "بازیکن پیدا نشد." });
+    }
+    const targetId = target.rows[0].id;
+    if (String(targetId) === String(req.user.id)) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "نمی‌توانی خودت را مسدود کنی." });
+    }
+    await client.query("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [req.user.id, targetId]);
+    await client.query(
+      "DELETE FROM user_follows WHERE (follower_id=$1 AND followed_id=$2) OR (follower_id=$2 AND followed_id=$1)",
+      [req.user.id, targetId]
+    );
+    await client.query(
+      "DELETE FROM friend_requests WHERE (requester_id=$1 AND addressee_id=$2) OR (requester_id=$2 AND addressee_id=$1)",
+      [req.user.id, targetId]
+    );
+    await client.query("COMMIT");
+    return res.json({ blocked: true, message: "بازیکن مسدود شد." });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
+router.delete("/players/:username/block", requireAuth, async (req, res, next) => {
+  const username = String(req.params.username || "").trim();
+  if (!USERNAME_RE.test(username)) return res.status(400).json({ error: "نام کاربری معتبر نیست." });
+  try {
+    await pool.query(
+      `DELETE FROM user_blocks b USING users u
+       WHERE b.blocked_id=u.id AND b.blocker_id=$1 AND LOWER(u.username)=LOWER($2)`,
+      [req.user.id, username]
+    );
+    return res.json({ blocked: false, message: "مسدودسازی برداشته شد." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/players/:username/report", requireAuth, async (req, res, next) => {
+  const username = String(req.params.username || "").trim();
+  const reason = String(req.body?.reason || "other");
+  const details = String(req.body?.details || "").trim();
+  const allowedReasons = new Set(["harassment", "cheating", "spam", "inappropriate", "other"]);
+  if (!USERNAME_RE.test(username) || !allowedReasons.has(reason) || details.length > 500) {
+    return res.status(400).json({ error: "اطلاعات گزارش معتبر نیست." });
+  }
+  try {
+    const target = await pool.query("SELECT id FROM users WHERE LOWER(username)=LOWER($1) AND is_banned=FALSE LIMIT 1", [username]);
+    if (!target.rows[0]) return res.status(404).json({ error: "بازیکن پیدا نشد." });
+    if (String(target.rows[0].id) === String(req.user.id)) return res.status(400).json({ error: "نمی‌توانی خودت را گزارش کنی." });
+    const recent = await pool.query(
+      "SELECT 1 FROM user_reports WHERE reporter_id=$1 AND reported_id=$2 AND created_at > NOW() - INTERVAL '15 minutes' LIMIT 1",
+      [req.user.id, target.rows[0].id]
+    );
+    if (recent.rowCount) return res.status(429).json({ error: "برای این بازیکن به‌تازگی گزارشی فرستاده‌ای." });
+    await pool.query(
+      "INSERT INTO user_reports (reporter_id, reported_id, reason, details) VALUES ($1,$2,$3,$4)",
+      [req.user.id, target.rows[0].id, reason, details || null]
+    );
+    return res.status(201).json({ message: "گزارش ثبت شد و برای بررسی نگهداری می‌شود." });
   } catch (error) {
     return next(error);
   }
