@@ -1910,6 +1910,57 @@
         #ag-game-screen .ag-chat-list { height:240px !important; }
       }
 
+
+      /* Final room-layout correction: app-shell is normally a two-column
+         site grid. The game screen must escape that grid or it is squeezed
+         into the old content column while the hidden sidebar keeps its track. */
+      body.ag-room-active .app-shell {
+        display:block !important;
+        grid-template-columns:none !important;
+        grid-template-rows:none !important;
+      }
+      body.ag-room-active #ag-game-screen .ag-game-layout[hidden] {
+        display:none !important;
+      }
+      @media (min-width:901px) {
+        body.ag-room-active .app-shell {
+          width:100vw !important;
+          max-width:none !important;
+          height:100dvh !important;
+          display:block !important;
+        }
+        body.ag-room-active #ag-game-screen.ag-game-screen {
+          width:100vw !important;
+          max-width:none !important;
+          height:100dvh !important;
+          margin:0 !important;
+          box-sizing:border-box !important;
+        }
+        body.ag-room-active #ag-game-screen .ag-game-layout {
+          width:100% !important;
+          max-width:none !important;
+          grid-template-columns:minmax(300px,.9fr) minmax(0,1.1fr) !important;
+          box-sizing:border-box !important;
+        }
+        body.ag-room-active #ag-game-screen .ag-side-panel,
+        body.ag-room-active #ag-game-screen .ag-board-panel {
+          min-width:0 !important;
+          max-width:100% !important;
+        }
+        body.ag-room-active #ag-game-screen #ag-board {
+          width:min(100%, calc(100dvh - 205px), 700px) !important;
+          max-width:100% !important;
+        }
+      }
+      @media (max-width:900px) {
+        body.ag-room-active .app-shell {
+          display:block !important;
+          grid-template-columns:none !important;
+          width:100% !important;
+          max-width:none !important;
+        }
+      }
+
     `;
 
     document.head.appendChild(style);
