@@ -142,7 +142,6 @@
         <aside class="ag-side-panel">
           <div class="ag-game-header">
             <button id="ag-leave-room" class="button button-outline" type="button">خروج از بازی</button>
-            <button id="ag-copy-invite" class="button button-outline" type="button" title="کپی لینک دعوت">کپی دعوت</button>
             <span class="ag-room-code-label">اتاق <strong id="ag-room-code"></strong></span>
             <a class="ag-invite-url" id="ag-invite-url" target="_blank" rel="noopener" aria-hidden="true"></a>
             <button id="ag-open-chat" type="button" hidden>چت</button>
@@ -196,6 +195,10 @@
     // app-shell grid/width cannot constrain or clip the room layout.
     document.body.appendChild(screen);
 
+    // Prevent the board from flashing before the server decides whether
+    // this room is waiting for its second player or is already active.
+    showWaitingScreen("در حال بررسی وضعیت اتاق...");
+
     $("ag-room-code").textContent = roomCode;
     const inviteDisplay = $("ag-invite-url");
     if (inviteDisplay) {
@@ -211,7 +214,7 @@
     setupPageButtons();
   }
 
-  function showWaitingScreen() {
+  function showWaitingScreen(message = "منتظریم بازیکن دوم وارد شود.") {
     const screen = $("ag-game-screen");
     const layout = screen?.querySelector(".ag-game-layout");
     if (!screen || !layout) return;
@@ -228,7 +231,7 @@
         <div class="ag-waiting-card">
           <div class="ag-waiting-icon">♟</div>
           <h2>اتاق آماده است!</h2>
-          <p>منتظریم بازیکن دوم وارد شود.</p>
+          <p class="ag-waiting-message">${message}</p>
           <strong class="ag-waiting-code"></strong>
           <p class="ag-waiting-hint">لینک دعوت را برای دوستت بفرست تا بازی شروع شود.</p>
           <button id="ag-waiting-copy" class="button button-primary" type="button">کپی لینک دعوت</button>
@@ -248,6 +251,8 @@
     }
     const code = panel.querySelector(".ag-waiting-code");
     if (code) code.textContent = roomCode;
+    const messageNode = panel.querySelector(".ag-waiting-message");
+    if (messageNode) messageNode.textContent = message;
   }
 
   function hideWaitingScreen() {
@@ -2034,7 +2039,6 @@
     $("ag-leave-voice")?.addEventListener("click", leaveVoice);
 
     $("ag-chat-form")?.addEventListener("submit", sendChat);
-    $("ag-copy-invite")?.addEventListener("click", copyInviteLink);
     $("ag-leave-room")?.addEventListener("click", async () => {
       roomCheckStopped = true;
       if (roomCheckTimer) clearTimeout(roomCheckTimer);
@@ -3359,7 +3363,7 @@
 
       if (message.includes("هنوز هر دو بازیکن")) {
         showInfo("اتاق ساخته شد؛ منتظر ورود بازیکن دوم هستیم...");
-        showWaitingScreen();
+        showWaitingScreen("منتظریم بازیکن دوم وارد شود.");
         return "waiting";
       }
 
