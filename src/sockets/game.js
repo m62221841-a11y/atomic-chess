@@ -1182,13 +1182,14 @@ function registerGameSocket(io) {
     // Disconnect
     // -----------------------------
 
-    socket.on("disconnect", () => {
+    socket.on("disconnect", async () => {
       for (const roomName of socket.rooms) {
-        if (roomName.startsWith("game:")) {
-          socket.to(roomName).emit(
-            "game:player-disconnected",
-            { userId }
-          );
+        if (!roomName.startsWith("game:")) continue;
+        if (socket.data?.isSpectator) {
+          const spectators = (await io.in(roomName).fetchSockets()).filter(item => item.data?.isSpectator).length;
+          io.to(roomName).emit("game:spectators", { count: spectators });
+        } else {
+          socket.to(roomName).emit("game:player-disconnected", { userId });
         }
       }
     });
