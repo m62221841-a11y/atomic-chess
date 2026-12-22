@@ -591,10 +591,27 @@ label {
 
 .leaderboard-row {
   border-top: 1px solid var(--border);
+  min-height: 58px;
 }
 
-.leaderboard-row strong:last-child {
+.leaderboard-rank {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.leaderboard-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  justify-self: start;
+}
+
+.leaderboard-rating {
   color: var(--purple-light);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  justify-self: start;
 }
 
 /* Empty state */
