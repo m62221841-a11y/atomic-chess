@@ -212,6 +212,23 @@
 
     addGameStyles();
     setupPageButtons();
+    loadGamePreferences();
+  }
+
+  async function loadGamePreferences() {
+    try {
+      const response = await fetch("/api/users/me/preferences", {
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      const preferences = data.preferences || {};
+      document.body.dataset.acBoard = preferences.board_theme || "green";
+      document.body.dataset.acPieces = preferences.piece_style || "classic";
+    } catch (error) {
+      console.warn("Could not load saved board preferences:", error.message);
+    }
   }
 
   function showWaitingScreen(message = "منتظریم بازیکن دوم وارد شود.") {
@@ -1972,6 +1989,23 @@
         }
       }
 
+
+      /* Account-saved chessboard and piece appearance. */
+      body[data-ac-board="green"] #ag-game-screen .ag-light { background:#eeeed2 !important; }
+      body[data-ac-board="green"] #ag-game-screen .ag-dark { background:#769656 !important; }
+      body[data-ac-board="blue"] #ag-game-screen .ag-light { background:#dce7f2 !important; }
+      body[data-ac-board="blue"] #ag-game-screen .ag-dark { background:#557b9d !important; }
+      body[data-ac-board="wood"] #ag-game-screen .ag-light { background:#e9d2ad !important; }
+      body[data-ac-board="wood"] #ag-game-screen .ag-dark { background:#9a6948 !important; }
+      body[data-ac-board="slate"] #ag-game-screen .ag-light { background:#d7dce4 !important; }
+      body[data-ac-board="slate"] #ag-game-screen .ag-dark { background:#687487 !important; }
+      body[data-ac-pieces="bright"] #ag-game-screen .ag-piece-image {
+        filter:brightness(1.12) contrast(1.08) drop-shadow(0 1px 1px rgba(0,0,0,.35));
+      }
+      body[data-ac-pieces="soft"] #ag-game-screen .ag-piece-image {
+        filter:saturate(.72) drop-shadow(0 1px 1px rgba(0,0,0,.22));
+      }
+      body[data-ac-pieces="classic"] #ag-game-screen .ag-piece-image { filter:none; }
       /* Final room-layout correction: app-shell is normally a two-column
          site grid. The game screen must escape that grid or it is squeezed
          into the old content column while the hidden sidebar keeps its track. */
@@ -2718,6 +2752,26 @@
     close.className = "ag-result-secondary";
     close.textContent = "بستن نتیجه";
     close.addEventListener("click", () => overlay.remove());
+    if (!isSpectator) {
+      const rematch = document.createElement("button");
+      rematch.type = "button";
+      rematch.className = "ag-result-secondary";
+      rematch.textContent = "درخواست بازی مجدد";
+      rematch.addEventListener("click", async () => {
+        rematch.disabled = true;
+        rematch.textContent = "درخواست ارسال شد...";
+        const response = await emitWithAck("game:request-rematch", { roomCode });
+        if (!response.success) {
+          rematch.disabled = false;
+          rematch.textContent = "درخواست بازی مجدد";
+          showError(response.message || "درخواست بازی مجدد ارسال نشد.");
+        } else {
+          rematch.textContent = "در انتظار پاسخ حریف";
+          showInfo("درخواست بازی مجدد برای حریف ارسال شد.");
+        }
+      });
+      actions.append(rematch);
+    }
     actions.append(home, close);
     card.append(symbol, heading, message, detail, actions);
     overlay.appendChild(card);
@@ -3265,6 +3319,31 @@
     });
 
     socket.on("game:finished", finishGame);
+
+    socket.on("game:rematch-offered", async () => {
+      const accept = window.confirm("حریف می‌خواهد یک بازی دیگر با تو انجام دهد. قبول می‌کنی؟");
+      const response = await emitWithAck("game:respond-rematch", { roomCode, accept });
+      if (!response.success) showError(response.message || "پاسخ به درخواست بازی مجدد ناموفق بود.");
+      else if (!accept) showInfo("درخواست بازی مجدد رد شد.");
+    });
+
+    socket.on("game:rematch-declined", () => {
+      showInfo("حریف فعلاً درخواست بازی مجدد را نپذیرفت.");
+      const button = document.querySelector("#ag-result-overlay .ag-result-actions button");
+      if (button && button.textContent.includes("درخواست")) {
+        button.disabled = false;
+        button.textContent = "درخواست بازی مجدد";
+      }
+    });
+
+    socket.on("game:rematch-ready", (data) => {
+      const nextRoom = String(data?.roomCode || "").trim().toUpperCase();
+      if (!/^[A-F0-9]{6,8}$/.test(nextRoom)) {
+        showError("کد اتاق جدید معتبر نیست.");
+        return;
+      }
+      window.location.assign("/?room=" + encodeURIComponent(nextRoom) + "&joined=1");
+    });
 
     socket.on("game:takeback-offered", async () => {
       const accept = window.confirm("حریف درخواست کرده آخرین حرکت برگردانده شود. قبول می‌کنی؟");
