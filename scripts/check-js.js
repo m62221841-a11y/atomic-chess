@@ -18,6 +18,15 @@ function collect(directory) {
 
 collect(process.cwd());
 
+const stockfishBin = path.join(process.cwd(), "node_modules", "stockfish", "bin");
+for (const asset of ["stockfish-19-lite-single.js", "stockfish-19-lite-single.wasm"]) {
+  const assetPath = path.join(stockfishBin, asset);
+  if (!fs.existsSync(assetPath)) {
+    console.error("Missing Stockfish browser asset:", assetPath);
+    process.exit(1);
+  }
+}
+
 for (const file of files) {
   const normalized = path.relative(process.cwd(), file).split(path.sep).join("/");
   const isBrowserModule = normalized.startsWith("public/js/");
