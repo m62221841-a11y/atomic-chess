@@ -193,6 +193,12 @@
 
     // Mount the live game directly under body so the site's centered
     // app-shell grid/width cannot constrain or clip the room layout.
+    if (isSpectator) {
+      const exitButton = screen.querySelector("#ag-leave-room");
+      if (exitButton) exitButton.textContent = "خروج از تماشا";
+      screen.querySelector(".ag-controls-panel")?.classList.add("hidden");
+    }
+
     document.body.appendChild(screen);
 
     // Prevent the board from flashing before the server decides whether
@@ -2341,7 +2347,7 @@
   // =========================================
 
   async function selectSquare(square) {
-    if (!currentGame || isGameFinished()) return;
+    if (isSpectator || !currentGame || isGameFinished()) return;
 
     const turn = normalizeTurn(currentGame.turn);
 
@@ -2583,6 +2589,8 @@
         : "بازی به پایان رسید.";
       showGameResultOverlay(state.result?.result, state.result?.reason || (state.isCheckmate ? "checkmate" : ""));
       disableGameActions();
+    } else if (isSpectator) {
+      status.textContent = "در حال تماشای زندهٔ مسابقه.";
     } else if (turn === playerColor) {
       status.textContent = "نوبت شماست.";
       enableGameActions();
