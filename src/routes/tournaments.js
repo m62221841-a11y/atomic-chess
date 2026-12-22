@@ -82,7 +82,7 @@ router.get("/", optionalAuth, async (req, res, next) => {
            ELSE 2
          END,
          t.created_at DESC
-       LIMIT 50`
+       LIMIT 50`,
       [req.user?.id || null]
     );
 
