@@ -991,6 +991,82 @@
         .ag-game-screen .ag-side-panel { display: grid; grid-template-columns: 1fr; }
         .ag-game-screen .ag-board { max-width: 680px; }
       }
+      /* Waiting room layout: override the homepage's desktop sidebar offset. */
+      body.ag-room-active,
+      body.ag-room-waiting {
+        width: 100%;
+        max-width: 100%;
+        overflow-x: clip;
+      }
+      body.ag-room-active .app-shell,
+      body.ag-room-waiting .app-shell {
+        display: block;
+        width: min(1100px, calc(100% - 36px)) !important;
+        max-width: 1100px !important;
+        margin-inline: auto !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        padding-inline: 0;
+        box-sizing: border-box;
+      }
+      body.ag-room-waiting .ag-game-screen {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        margin-inline: auto;
+        box-sizing: border-box;
+        padding: 24px 0 max(24px, env(safe-area-inset-bottom));
+      }
+      body.ag-room-waiting .ag-game-header,
+      body.ag-room-waiting .ag-waiting-panel,
+      body.ag-room-waiting .ag-waiting-card {
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      body.ag-room-waiting .ag-game-header {
+        width: 100%;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      body.ag-room-waiting .ag-game-header > div,
+      body.ag-room-waiting .ag-header-actions {
+        min-width: 0;
+        max-width: 100%;
+      }
+      body.ag-room-waiting .ag-invite-url {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      body.ag-room-waiting .ag-waiting-panel {
+        width: 100%;
+        min-height: min(62dvh, 560px);
+        padding: 18px 0;
+        display: grid;
+        place-items: center;
+      }
+      body.ag-room-waiting .ag-waiting-card {
+        width: min(460px, 100%);
+        margin: 0 auto;
+      }
+      @media (max-width: 650px) {
+        body.ag-room-active .app-shell,
+        body.ag-room-waiting .app-shell {
+          width: calc(100% - 24px) !important;
+        }
+        body.ag-room-waiting .ag-game-screen {
+          padding-top: 12px;
+        }
+        body.ag-room-waiting .ag-game-header {
+          align-items: stretch;
+        }
+        body.ag-room-waiting .ag-header-actions {
+          width: 100%;
+          display: flex;
+          flex-wrap: wrap;
+        }
+      }
+
       @media (max-width: 520px) {
         .ag-game-screen { padding-top: 10px; }
         .ag-game-screen .ag-game-header { padding: 14px; border-radius: 15px; }
