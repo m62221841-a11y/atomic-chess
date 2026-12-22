@@ -433,8 +433,21 @@
     }
   }
 
+  async function joinPrivateTournament(event) {
+    event.preventDefault();
+    if (!requireLogin()) return;
+    const inviteCode = $("private-tournament-code")?.value.trim().toUpperCase();
+    try {
+      const result = await request("/join-by-code", {method:"POST",body:{inviteCode}});
+      notify(result.message,"success");
+      $("private-tournament-code").value = "";
+      await loadTournaments();
+      await loadTournamentDetails(result.tournamentId);
+    } catch(error) { notify(error.message,"error"); }
+  }
   async function initialize() {
     $("create-tournament-form")?.addEventListener("submit", createTournament);
+    $("join-private-tournament-form")?.addEventListener("submit", joinPrivateTournament);
     $("tournament-add-bot")?.addEventListener("click", () => manageTournamentRoster("bot"));
     $("tournament-add-player-form")?.addEventListener("submit", (event) => { event.preventDefault(); manageTournamentRoster("player"); });
     $("tournament-invite-player-form")?.addEventListener("submit", (event) => { event.preventDefault(); manageTournamentRoster("invite"); });
