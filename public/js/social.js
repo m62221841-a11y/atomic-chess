@@ -3,7 +3,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const API = "/api/social";
-  const state = { friends: [], clubs: [], notifications: [] };
+  const state = { friends: [], clubs: [], notifications: [], activeChatId: null, chatTimer: null, lastChatMessageId: 0 };
 
   async function request(path, options = {}) {
     const response = await fetch(API + path, {
@@ -143,6 +143,7 @@
             toast(result.message, "success");
           } catch (error) { toast(error.message, "error"); }
         }, "button button-primary"));
+        if (club.role) row.append(button("چت کلن", () => openClubChat(club), "button button-primary"));
         if (["owner", "admin"].includes(club.role)) row.append(button("درخواست‌های عضویت", () => loadClubRequests(club.id)));
         box.append(row);
       });
@@ -194,6 +195,95 @@
     } catch (error) { toast(error.message, "error"); }
   }
 
+  function appendClubMessage(message) {
+    const box = $("club-chat-messages");
+    if (!box || !message || Number(message.id) <= state.lastChatMessageId) return;
+    const row = document.createElement("article");
+    row.className = "club-chat-message";
+    const meta = document.createElement("div");
+    meta.className = "club-chat-message-meta";
+    const author = document.createElement("strong");
+    author.textContent = message.display_name || message.username || "بازیکن";
+    const time = document.createElement("time");
+    time.dateTime = message.created_at;
+    time.textContent = new Date(message.created_at).toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" });
+    const body = document.createElement("p");
+    body.textContent = message.content;
+    meta.append(author, time);
+    row.append(meta, body);
+    box.append(row);
+    state.lastChatMessageId = Number(message.id);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function refreshClubChat() {
+    if (!state.activeChatId) return;
+    try {
+      const data = await request("/clubs/" + state.activeChatId + "/messages?after=" + state.lastChatMessageId);
+      (data.messages || []).forEach(appendClubMessage);
+    } catch (error) {
+      const status = $("club-chat-status");
+      if (status) status.textContent = error.message;
+      if (error.message.includes("فقط اعضای کلن")) closeClubChat();
+    }
+  }
+
+  async function openClubChat(club) {
+    if (!requireLogin()) return;
+    if (state.chatTimer) clearInterval(state.chatTimer);
+    state.activeChatId = String(club.id);
+    state.lastChatMessageId = 0;
+    const panel = $("club-chat-panel");
+    const title = $("club-chat-title");
+    const messages = $("club-chat-messages");
+    const status = $("club-chat-status");
+    if (!panel || !title || !messages) return;
+    title.textContent = "چت کلن «" + club.name + "»";
+    messages.replaceChildren();
+    if (status) status.textContent = "در حال دریافت پیام‌ها...";
+    panel.classList.remove("hidden");
+    try {
+      const data = await request("/clubs/" + club.id + "/messages");
+      (data.messages || []).forEach(appendClubMessage);
+      if (status) status.textContent = "پیام‌ها فقط برای اعضای این کلن قابل مشاهده‌اند.";
+    } catch (error) {
+      if (status) status.textContent = error.message;
+      return;
+    }
+    state.chatTimer = setInterval(refreshClubChat, 3500);
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function closeClubChat() {
+    if (state.chatTimer) clearInterval(state.chatTimer);
+    state.chatTimer = null;
+    state.activeChatId = null;
+    $("club-chat-panel")?.classList.add("hidden");
+  }
+
+  async function sendClubMessage(event) {
+    event.preventDefault();
+    if (!state.activeChatId) return;
+    const input = $("club-chat-input");
+    const content = input?.value.trim();
+    if (!content) return;
+    const submit = $("club-chat-send");
+    if (submit) submit.disabled = true;
+    try {
+      const data = await request("/clubs/" + state.activeChatId + "/messages", {
+        method: "POST", body: { content }
+      });
+      input.value = "";
+      appendClubMessage(data.message);
+      if ($("club-chat-status")) $("club-chat-status").textContent = "پیام ارسال شد.";
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      if (submit) submit.disabled = false;
+      input?.focus();
+    }
+  }
+
   async function loadTournamentInvites(box) {
     try {
       const response = await fetch("/api/tournaments/invites/inbox", {credentials:"same-origin"});
@@ -242,6 +332,8 @@
     $("social-player-search-button")?.addEventListener("click", searchPlayers);
     $("social-player-search")?.addEventListener("keydown", e => { if (e.key === "Enter") searchPlayers(); });
     $("create-club-form")?.addEventListener("submit", createClub);
+    $("club-chat-form")?.addEventListener("submit", sendClubMessage);
+    $("close-club-chat")?.addEventListener("click", closeClubChat);
     $("refresh-clubs-button")?.addEventListener("click", loadClubs);
     $("refresh-friends-button")?.addEventListener("click", loadFriendRequests);
     window.addEventListener("atomic:auth-changed", () => {
