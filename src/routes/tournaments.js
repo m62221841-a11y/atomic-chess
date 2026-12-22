@@ -4,7 +4,7 @@ const express = require("express");
 const crypto = require("crypto");
 
 const { pool } = require("../config/database");
-const { requireAuth } = require("../middleware/auth");
+const { requireAuth, optionalAuth } = require("../middleware/auth");
 const { createRoundRobinSchedule } = require("../services/tournament");
 
 const router = express.Router();
@@ -52,7 +52,7 @@ async function insertTournamentRoom(client, tournament, whiteId, blackId) {
 }
 
 // Public tournament directory.
-router.get("/", async (req, res, next) => {
+router.get("/", optionalAuth, async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT
@@ -73,6 +73,7 @@ router.get("/", async (req, res, next) => {
        JOIN users u ON u.id = t.owner_id
        LEFT JOIN tournament_players tp ON tp.tournament_id = t.id
        WHERE t.status <> 'cancelled'
+         AND (t.is_private = FALSE OR t.owner_id = $1 OR EXISTS (SELECT 1 FROM tournament_players mine WHERE mine.tournament_id = t.id AND mine.user_id = $1))
        GROUP BY t.id, u.username, u.display_name
        ORDER BY
          CASE t.status
@@ -96,6 +97,9 @@ router.post("/", requireAuth, async (req, res, next) => {
   const description = String(req.body?.description || "").trim();
   const timeControl = String(req.body?.timeControl || "10+0");
   const maxPlayers = Number(req.body?.maxPlayers || 8);
+  const format = ["round_robin", "single_elimination", "groups"].includes(req.body?.format) ? req.body.format : "round_robin";
+  const isPrivate = req.body?.isPrivate === true;
+  const inviteCode = isPrivate ? crypto.randomBytes(5).toString("hex").toUpperCase() : null;
 
   if (name.length < 3 || name.length > 60) {
     return res.status(400).json({
@@ -138,7 +142,11 @@ router.post("/", requireAuth, async (req, res, next) => {
         description || null,
         req.user.id,
         timeControl,
-        maxPlayers
+        maxPlayers,
+        format,
+        isPrivate,
+        inviteCode,
+        String(req.body?.prizeDescription || "").trim().slice(0, 300)
       ]
     );
 
@@ -165,7 +173,7 @@ router.post("/", requireAuth, async (req, res, next) => {
 });
 
 // Tournament details, standings and match rooms.
-router.get("/:id", async (req, res, next) => {
+router.get("/:id", optionalAuth, async (req, res, next) => {
   const tournamentId = parseId(req.params.id);
 
   if (!tournamentId) {
@@ -193,8 +201,12 @@ router.get("/:id", async (req, res, next) => {
     if (!tournament) {
       return res.status(404).json({ error: "لیگ موردنظر پیدا نشد." });
     }
+    if (tournament.is_private) {
+      const member = req.user ? await pool.query("SELECT 1 FROM tournament_players WHERE tournament_id = $1 AND user_id = $2", [tournamentId, req.user.id]) : { rowCount: 0 };
+      if (!req.user || (String(tournament.owner_id) !== String(req.user.id) && member.rowCount === 0)) return res.status(403).json({ error: "این لیگ خصوصی است؛ برای مشاهده باید دعوت شده باشی." });
+    }
 
-    const [playersResult, matchesResult] = await Promise.all([
+    const [playersResult, matchesResult, botsResult] = await Promise.all([
       pool.query(
         `SELECT
            tp.user_id,
@@ -230,7 +242,8 @@ router.get("/:id", async (req, res, next) => {
          WHERE tm.tournament_id = $1
          ORDER BY tm.round_number, tm.id`,
         [tournamentId]
-      )
+      ),
+      pool.query("SELECT id, display_name, difficulty, created_at FROM tournament_bots WHERE tournament_id = $1 ORDER BY id", [tournamentId])
     ]);
 
     const standings = new Map(
@@ -285,7 +298,8 @@ router.get("/:id", async (req, res, next) => {
     return res.json({
       tournament,
       standings: sortedStandings,
-      matches: matchesResult.rows
+      matches: matchesResult.rows,
+      bots: botsResult.rows
     });
   } catch (error) {
     return next(error);
@@ -325,6 +339,11 @@ router.post("/:id/join", requireAuth, async (req, res, next) => {
       return res.status(409).json({
         error: "ثبت‌نام این لیگ به پایان رسیده است."
       });
+    }
+
+    if (tournament.is_private && String(req.body?.inviteCode || "").toUpperCase() !== String(tournament.invite_code || "")) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "برای ورود به لیگ خصوصی باید کد دعوت را وارد کنی." });
     }
 
     const existing = await client.query(
