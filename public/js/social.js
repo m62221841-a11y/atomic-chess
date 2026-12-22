@@ -48,8 +48,9 @@
       box.replaceChildren();
       const incoming = state.friends.filter(x => x.direction === "incoming" && x.status === "pending");
       const outgoing = state.friends.filter(x => x.direction === "outgoing" && x.status === "pending");
-      if (!incoming.length && !outgoing.length) {
-        box.textContent = "درخواست دوستی جدیدی نداری.";
+      const accepted = state.friends.filter(x => x.status === "accepted");
+      if (!incoming.length && !outgoing.length && !accepted.length) {
+        box.textContent = "هنوز دوستی ثبت نشده است.";
         return;
       }
       incoming.forEach(item => {
@@ -66,6 +67,28 @@
         const row = document.createElement("article");
         row.className = "tournament-match";
         row.textContent = "در انتظار پاسخ: @" + item.username;
+        box.append(row);
+      });
+      accepted.forEach(item => {
+        const row = document.createElement("article");
+        row.className = "tournament-match";
+        const label = document.createElement("strong");
+        label.textContent = (item.display_name || item.username) + " (@" + item.username + ")";
+        const invite = button("دعوت به بازی", async () => {
+          try {
+            const response = await fetch("/api/rooms/invite/" + encodeURIComponent(item.username), {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ timeControl: "10+0" })
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(result.error || "ارسال دعوت ناموفق بود.");
+            toast("دعوت بازی برای @" + item.username + " ارسال شد.", "success");
+            await loadNotifications();
+          } catch (error) { toast(error.message, "error"); }
+        }, "button button-primary");
+        row.append(label, invite);
         box.append(row);
       });
     } catch (error) {
@@ -315,7 +338,15 @@
       state.notifications.slice(0, 20).forEach(item => {
         const row = document.createElement("article");
         row.className = "tournament-match";
-        row.textContent = item.title + " — " + item.body;
+        const label = document.createElement("span");
+        label.textContent = item.title + " — " + item.body;
+        row.append(label);
+        const roomCode = item.data?.roomCode;
+        if (roomCode && /^[A-F0-9]{6,8}$/i.test(String(roomCode))) {
+          row.append(button("ورود به اتاق", () => {
+            window.location.assign("/?room=" + encodeURIComponent(String(roomCode).toUpperCase()));
+          }, "button button-primary"));
+        }
         box.append(row);
       });
       await loadTournamentInvites(box);
