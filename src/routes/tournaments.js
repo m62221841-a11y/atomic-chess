@@ -665,4 +665,26 @@ router.post("/invites/:inviteId/respond", requireAuth, async (req,res,next) => {
   finally { client.release(); }
 });
 
+
+router.post("/:id/bot-matches/:matchId/result", requireAuth, async (req,res,next) => {
+  const tid=parseId(req.params.id), mid=parseId(req.params.matchId), result=req.body?.result;
+  if(!tid || !mid || !["user_win","bot_win","draw"].includes(result)) return res.status(400).json({error:"نتیجه مسابقه معتبر نیست."});
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const match=await client.query("SELECT * FROM tournament_bot_matches WHERE id=$1 AND tournament_id=$2 FOR UPDATE",[mid,tid]);
+    if(!match.rows[0] || String(match.rows[0].user_id)!==String(req.user.id)) { await client.query("ROLLBACK"); return res.status(404).json({error:"مسابقه بات برای حساب تو پیدا نشد."}); }
+    if(match.rows[0].status==="finished") { await client.query("COMMIT"); return res.json({message:"نتیجه این مسابقه قبلاً ثبت شده است."}); }
+    await client.query("UPDATE tournament_bot_matches SET status='finished',result=$1,finished_at=NOW() WHERE id=$2",[result,mid]);
+    const remaining=await client.query(
+      "SELECT (SELECT COUNT(*) FROM tournament_matches WHERE tournament_id=$1 AND status<>'finished')::int + (SELECT COUNT(*) FROM tournament_bot_matches WHERE tournament_id=$1 AND status<>'finished')::int AS count",
+      [tid]
+    );
+    if(remaining.rows[0].count===0) await client.query("UPDATE tournaments SET status='completed',completed_at=NOW() WHERE id=$1 AND status='in_progress'",[tid]);
+    await client.query("COMMIT");
+    return res.json({message:"نتیجه مسابقه بات ثبت شد."});
+  } catch(error) { await client.query("ROLLBACK").catch(()=>{}); return next(error); }
+  finally { client.release(); }
+});
+
 module.exports = router;
