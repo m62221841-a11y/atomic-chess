@@ -1,11 +1,187 @@
 "use strict";
 (() => {
- const API="/api/tournaments", $=id=>document.getElementById(id);
- const money=n=>Number(n||0).toLocaleString("fa-IR");
- async function req(path="",opts={}){const res=await fetch(API+path,{method:opts.method||"GET",credentials:"same-origin",headers:opts.body?{"Content-Type":"application/json"}:undefined,body:opts.body?JSON.stringify(opts.body):undefined});const d=await res.json().catch(()=>({}));if(!res.ok)throw new Error(d.error||d.message||"درخواست ناموفق بود.");return d;}
- function toast(m,type="info"){window.showToast?window.showToast(m,type):alert(m);}
- function auth(){if(window.AtomicAuth?.isLoggedIn)return true;window.AtomicAuth?.openAuthModal("login");toast("ابتدا وارد حساب شو.","error");return false;}
- async function load(){const box=$("competitions-list");if(!box)return;box.textContent="در حال دریافت تورنمنت‌ها...";try{const d=await req("?type=competition");box.replaceChildren();if(!d.tournaments?.length){box.textContent="هنوز تورنمنتی ساخته نشده است.";return;}d.tournaments.forEach(t=>{const c=document.createElement("article");c.className="tournament-card";const h=document.createElement("h3");h.textContent=t.name;const p=document.createElement("p");p.textContent=t.description||"تورنمنت شطرنج";const m=document.createElement("p");m.className="tournament-meta";m.textContent="ورودی: "+money(t.entry_amount)+" تومان · جایزه: "+money(t.prize_amount)+" تومان · "+t.participant_count+"/"+t.max_players+" نفر";const s=document.createElement("p");s.className="tournament-meta";s.textContent=t.status==="registration"?"در حال ثبت‌نام":t.status==="in_progress"?"در حال برگزاری":t.status==="completed"?"پایان‌یافته":"لغوشده";c.append(h,p,m,s);if(t.status==="registration"){const b=document.createElement("button");b.type="button";b.className="button button-primary";const owner=window.AtomicAuth?.currentUser&&String(window.AtomicAuth.currentUser.id)===String(t.owner_id);b.textContent=owner?"شروع تورنمنت":"ثبت‌نام";b.addEventListener("click",async()=>{if(!auth())return;try{if(owner){if(!confirm("ثبت‌نام بسته و مسابقات ساخته می‌شود. ادامه می‌دهی؟"))return;const x=await req("/"+t.id+"/start",{method:"POST",body:{}});toast("تورنمنت شروع شد؛ "+x.matches+" مسابقه ساخته شد.","success");}else{const x=await req("/"+t.id+"/join",{method:"POST",body:{}});toast(x.message||"ثبت‌نام شد.","success");}await load();}catch(e){toast(e.message,"error");}});c.append(b);}box.append(c);});}catch(e){box.textContent=e.message;}}
- async function create(e){e.preventDefault();if(!auth())return;const f=$("create-competition-form"),d=new FormData(f),b=f.querySelector("button[type=submit]");b.disabled=true;try{const x=await req("",{method:"POST",body:{category:"competition",name:d.get("name"),description:d.get("description"),maxPlayers:Number(d.get("maxPlayers")),format:d.get("format"),isPrivate:d.get("privacy")==="private",timeControl:d.get("timeControl"),entryAmount:Number(d.get("entryAmount")),prizeAmount:Number(d.get("prizeAmount")),prizeDescription:d.get("prizeDescription")}});f.reset();toast(x.message||"تورنمنت ساخته شد.","success");await load();}catch(err){toast(err.message,"error");}finally{b.disabled=false;}}
- $("create-competition-form")?.addEventListener("submit",create);$("refresh-competitions-button")?.addEventListener("click",load);window.addEventListener("atomic:auth-changed",load);load();
+  const API = "/api/tournaments";
+  const PAYMENT_API = "/api/demo-payments";
+  const $ = (id) => document.getElementById(id);
+  const money = (n) => Number(n || 0).toLocaleString("fa-IR");
+
+  async function request(url, options = {}) {
+    const response = await fetch(url, {
+      method: options.method || "GET",
+      credentials: "same-origin",
+      headers: options.body ? { "Content-Type": "application/json" } : undefined,
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || data.message || "درخواست ناموفق بود.");
+    return data;
+  }
+
+  function toast(message, type = "info") {
+    if (window.showToast) window.showToast(message, type);
+    else alert(message);
+  }
+
+  function requireLogin() {
+    if (window.AtomicAuth?.isLoggedIn) return true;
+    window.AtomicAuth?.openAuthModal("login");
+    toast("برای ادامه ابتدا وارد حساب شو.", "error");
+    return false;
+  }
+
+  async function simulatePayment(tournamentId, outcome, button) {
+    if (!requireLogin()) return;
+    button.disabled = true;
+    try {
+      const result = await request(PAYMENT_API + "/" + encodeURIComponent(tournamentId), {
+        method: "POST",
+        body: { outcome }
+      });
+      if (outcome === "success") {
+        toast(result.message || "پرداخت آزمایشی موفق بود و ثبت‌نام انجام شد.", "success");
+      } else {
+        toast(result.message || "پرداخت آزمایشی ناموفق بود؛ ثبت‌نام انجام نشد.", "error");
+      }
+      await load();
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function load() {
+    const box = $("competitions-list");
+    if (!box) return;
+    box.textContent = "در حال دریافت تورنمنت‌ها...";
+    try {
+      const data = await request(API + "?type=competition");
+      box.replaceChildren();
+      if (!data.tournaments?.length) {
+        box.textContent = "هنوز تورنمنتی ساخته نشده است.";
+        return;
+      }
+
+      data.tournaments.forEach((tournament) => {
+        const card = document.createElement("article");
+        card.className = "tournament-card";
+
+        const title = document.createElement("h3");
+        title.textContent = tournament.name;
+
+        const description = document.createElement("p");
+        description.textContent = tournament.description || "تورنمنت شطرنج";
+
+        const meta = document.createElement("p");
+        meta.className = "tournament-meta";
+        meta.textContent =
+          "مبلغ نمایشی: " + money(tournament.entry_amount) +
+          " تومان · جایزهٔ نمایشی: " + money(tournament.prize_amount) +
+          " تومان · " + tournament.participant_count + "/" + tournament.max_players + " نفر";
+
+        const status = document.createElement("p");
+        status.className = "tournament-meta";
+        status.textContent = tournament.status === "registration"
+          ? "در حال ثبت‌نام"
+          : tournament.status === "in_progress"
+            ? "در حال برگزاری"
+            : tournament.status === "completed" ? "پایان‌یافته" : "لغوشده";
+
+        card.append(title, description, meta, status);
+
+        if (tournament.status === "registration") {
+          const isOwner = window.AtomicAuth?.currentUser &&
+            String(window.AtomicAuth.currentUser.id) === String(tournament.owner_id);
+
+          if (isOwner) {
+            const start = document.createElement("button");
+            start.type = "button";
+            start.className = "button button-primary";
+            start.textContent = "شروع تورنمنت";
+            start.addEventListener("click", async () => {
+              if (!requireLogin()) return;
+              if (!confirm("ثبت‌نام بسته و مسابقات ساخته می‌شود. ادامه می‌دهی؟")) return;
+              start.disabled = true;
+              try {
+                const result = await request(API + "/" + tournament.id + "/start", {
+                  method: "POST",
+                  body: {}
+                });
+                toast("تورنمنت شروع شد؛ " + result.matches + " مسابقه ساخته شد.", "success");
+                await load();
+              } catch (error) {
+                toast(error.message, "error");
+              } finally {
+                start.disabled = false;
+              }
+            });
+            card.append(start);
+          } else {
+            const actions = document.createElement("div");
+            actions.className = "tournament-card-actions";
+
+            const success = document.createElement("button");
+            success.type = "button";
+            success.className = "button button-primary";
+            success.textContent = "شبیه‌سازی پرداخت موفق";
+            success.addEventListener("click", () =>
+              simulatePayment(tournament.id, "success", success)
+            );
+
+            const failure = document.createElement("button");
+            failure.type = "button";
+            failure.className = "button button-outline";
+            failure.textContent = "شبیه‌سازی پرداخت ناموفق";
+            failure.addEventListener("click", () =>
+              simulatePayment(tournament.id, "failed", failure)
+            );
+
+            actions.append(success, failure);
+            card.append(actions);
+          }
+        }
+        box.append(card);
+      });
+    } catch (error) {
+      box.textContent = error.message;
+    }
+  }
+
+  async function create(event) {
+    event.preventDefault();
+    if (!requireLogin()) return;
+    const form = $("create-competition-form");
+    const data = new FormData(form);
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await request(API, {
+        method: "POST",
+        body: {
+          category: "competition",
+          name: data.get("name"),
+          description: data.get("description"),
+          maxPlayers: Number(data.get("maxPlayers")),
+          format: data.get("format"),
+          isPrivate: data.get("privacy") === "private",
+          timeControl: data.get("timeControl"),
+          entryAmount: Number(data.get("entryAmount")),
+          prizeAmount: Number(data.get("prizeAmount")),
+          prizeDescription: data.get("prizeDescription")
+        }
+      });
+      form.reset();
+      toast(result.message || "تورنمنت ساخته شد.", "success");
+      await load();
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  $("create-competition-form")?.addEventListener("submit", create);
+  $("refresh-competitions-button")?.addEventListener("click", load);
+  window.addEventListener("atomic:auth-changed", load);
+  load();
 })();
