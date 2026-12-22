@@ -286,7 +286,7 @@
         String(currentUserId) === String(match.white_player_id) ||
         String(currentUserId) === String(match.black_player_id);
 
-      if (match.status !== "finished" && !isPlayer && match.room_code) {
+      if (match.status !== "finished" && !isPlayer && match.room_code && match.is_live) {
         item.appendChild(makeButton("تماشای زنده", "button button-outline", () => {
           window.location.assign("/?room=" + encodeURIComponent(match.room_code) + "&spectator=1");
         }));
