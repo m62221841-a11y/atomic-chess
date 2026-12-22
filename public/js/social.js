@@ -230,7 +230,8 @@
     author.textContent = message.display_name || message.username || "بازیکن";
     const time = document.createElement("time");
     time.dateTime = message.created_at;
-    time.textContent = new Date(message.created_at).toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" });
+    const language = localStorage.getItem("atomic-chess-language") === "en" ? "en-US" : "fa-IR";
+    time.textContent = new Date(message.created_at).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
     const body = document.createElement("p");
     body.textContent = message.content;
     meta.append(author, time);
