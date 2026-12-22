@@ -261,7 +261,7 @@
       item.className = "tournament-match";
 
       const round = document.createElement("strong");
-      round.textContent = `دور ${match.round_number}`;
+      round.textContent = match.group_number ? `گروه ${match.group_number} · دور ${match.round_number}` : `دور ${match.round_number}`;
 
       const players = document.createElement("span");
       players.textContent =
