@@ -179,6 +179,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       if (type === "k" && position.history().length < 20) bonus -= center*5;
       score += sign*(values[type]+bonus);
     }
+    if (position.isCheck()) score += position.turn() === "b" ? 35 : -35;
     return score;
   }
 
@@ -241,8 +242,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       let iterationMove = null;
       let iterationScore = Infinity;
       let iterationComplete = true;
-      let alpha = -Infinity;
-      const beta = Infinity;
+      let rootBeta = Infinity;
 
       for (const move of roots) {
         if (Date.now() >= deadline || nodes >= maxNodes) {
@@ -250,7 +250,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
           break;
         }
         game.move({ from: move.from, to: move.to, promotion: move.promotion });
-        const score = search(depth - 1, alpha, beta, 1);
+        const score = search(depth - 1, -Infinity, rootBeta, 1);
         game.undo();
 
         if (stopped) {
@@ -261,9 +261,8 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
           iterationScore = score;
           iterationMove = move;
         }
-        // Root is minimizing (the bot plays Black); alpha is still a valid
-        // bound for pruning White's replies in subsequent root branches.
-        if (score < alpha) alpha = score;
+        // The root is minimizing because the bot plays Black.
+        if (score < rootBeta) rootBeta = score;
       }
 
       if (iterationComplete && iterationMove) chosen = iterationMove;
