@@ -340,6 +340,27 @@
       notify("فهرست لیگ به‌روزرسانی شد.","success"); await loadTournamentDetails(id); await loadTournaments();
     } catch(error) { notify(error.message,"error"); }
   }
+  function renderBotTournamentMatches(tournament, matches) {
+    const box = $("tournament-bot-matches");
+    if (!box) return;
+    box.replaceChildren();
+    const currentUserId = state.currentUser?.id;
+    (matches || []).forEach((match) => {
+      const row = document.createElement("article"); row.className = "tournament-match";
+      const label = document.createElement("span");
+      label.textContent = "دور " + match.round_number + " · " + (match.display_name || match.username) + " مقابل " + match.bot_name + " (سطح " + match.difficulty + ")";
+      const result = document.createElement("span"); result.className = "tournament-match-result";
+      result.textContent = match.status === "finished" ? (match.result === "user_win" ? "برد بازیکن" : match.result === "bot_win" ? "برد بات" : "مساوی") : "در انتظار بازی";
+      row.append(label,result);
+      if (match.status !== "finished" && String(currentUserId) === String(match.user_id)) {
+        row.append(makeButton("شروع بازی با بات","button button-primary",()=>{
+          window.location.assign("/?bot=1&level="+encodeURIComponent(match.difficulty)+"&tournamentId="+encodeURIComponent(tournament.id)+"&tournamentMatchId="+encodeURIComponent(match.id));
+        }));
+      }
+      box.append(row);
+    });
+    if (!(matches || []).length) box.textContent = "مسابقه‌ای با بات برنامه‌ریزی نشده است.";
+  }
   async function loadTournamentDetails(id) {
     try {
       const data = await request(`/${id}`);
@@ -355,6 +376,7 @@
       renderStandings(data.standings || []);
       renderMatches(data.matches || []);
       renderTournamentRoster(tournament, data.standings || [], data.bots || []);
+      renderBotTournamentMatches(tournament, data.botMatches || []);
 
       $("tournament-details").classList.remove("hidden");
       $("tournament-details").scrollIntoView({
