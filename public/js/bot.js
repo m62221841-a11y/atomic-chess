@@ -218,32 +218,54 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     const position = game.board();
     const legal = game.moves({verbose:true});
     const targets = selected ? legal.filter(m=>m.from===selected).map(m=>m.to) : [];
-    board.innerHTML = "";
+
+    // Reuse the existing 64 buttons and piece images instead of destroying
+    // and recreating the board after every click or engine move.
+    if (!board._squareNodes) {
+      board._squareNodes = new Map();
+      const fragment = document.createDocumentFragment();
+      for (let r=0;r<8;r++) for (let f=0;f<8;f++) {
+        const square = String.fromCharCode(97+f)+(8-r);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.square = square;
+        button.addEventListener("click",()=>onSquare(square));
+        board._squareNodes.set(square,button);
+        fragment.appendChild(button);
+      }
+      board.appendChild(fragment);
+    }
+
     for (let r=0;r<8;r++) for (let f=0;f<8;f++) {
       const square = String.fromCharCode(97+f)+(8-r);
       const piece = position[r][f];
-      const button = document.createElement("button");
-      button.type = "button";
+      const button = board._squareNodes.get(square);
+      if (!button) continue;
       button.className = "ac-bot-square "+((r+f)%2===0?"ac-bot-light":"ac-bot-dark");
       if (selected===square) button.classList.add("ac-selected");
       if (lastMove && (lastMove.from===square || lastMove.to===square)) button.classList.add("ac-last");
       if (targets.includes(square)) button.classList.add("ac-target");
       if (game.isCheck() && piece && piece.type==="k" && piece.color===game.turn()) button.classList.add("ac-king-check");
       button.setAttribute("aria-label",square+(piece?" "+piece.color+" "+piece.type:""));
-      if (piece) {
-        const image = document.createElement("img");
-        const key = piece.color + piece.type;
-        image.className = "ac-bot-piece-image";
-        image.src = PIECE_ASSET_BASE + (PIECES[key] || "") + ".svg";
-        image.alt = "";
-        image.draggable = false;
-        image.loading = "eager";
-        image.decoding = "sync";
-        button.appendChild(image);
+
+      const pieceKey = piece ? piece.color + piece.type : "";
+      if (button.dataset.pieceKey !== pieceKey) {
+        const oldImage = button.querySelector(".ac-bot-piece-image");
+        if (oldImage) oldImage.remove();
+        if (pieceKey) {
+          const image = document.createElement("img");
+          image.className = "ac-bot-piece-image";
+          image.src = PIECE_ASSET_BASE + (PIECES[pieceKey] || "") + ".svg";
+          image.alt = "";
+          image.draggable = false;
+          image.loading = "eager";
+          image.decoding = "sync";
+          button.appendChild(image);
+        }
+        button.dataset.pieceKey = pieceKey;
       }
-      button.addEventListener("click",()=>onSquare(square));
-      board.appendChild(button);
     }
+
     const status = finishText() || (botBusy ? "بات در حال فکر کردن است..." : game.turn()==="w" ? (game.isCheck()?"کیش! نوبت توست.":"نوبت توست؛ سفید بازی می‌کند.") : "نوبت بات است.");
     if (game.isCheck() && !render._checkWasActive) playFeedbackTone(660, 0.16);
     if (game.isCheckmate() && !render._mateWasActive) playFeedbackTone(330, 0.32);
