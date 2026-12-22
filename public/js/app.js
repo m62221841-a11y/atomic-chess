@@ -447,7 +447,7 @@
 
       users.forEach((user, index) => {
         const item = document.createElement("div");
-        item.className = "leaderboard-item";
+        item.className = "leaderboard-row";
 
         const rank = document.createElement("span");
         rank.className = "leaderboard-rank";
