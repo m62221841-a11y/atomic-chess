@@ -138,89 +138,57 @@
     screen.className = "ag-game-screen";
 
     screen.innerHTML = `
-      <div class="ag-game-header">
-        <div>
-          <h1>Atomic Chess</h1>
-          <p>اتاق بازی:
-            <strong id="ag-room-code"></strong>
-          </p>
-          <a class="ag-invite-url" id="ag-invite-url" target="_blank" rel="noopener"></a>
-        </div>
-        <div class="ag-header-actions">
-          <button id="ag-copy-invite" class="button button-primary" type="button">کپی لینک دعوت</button>
-          <button id="ag-open-chat" class="button button-outline" type="button">چت</button>
-          <button id="ag-leave-room" class="button button-outline" type="button">خروج از اتاق و بازگشت</button>
-        </div>
-      </div>
-
       <div class="ag-game-layout">
+        <aside class="ag-side-panel">
+          <div class="ag-game-header">
+            <button id="ag-leave-room" class="button button-outline" type="button">خروج از بازی</button>
+            <button id="ag-copy-invite" class="button button-outline" type="button" title="کپی لینک دعوت">کپی دعوت</button>
+            <span class="ag-room-code-label">اتاق <strong id="ag-room-code"></strong></span>
+            <a class="ag-invite-url" id="ag-invite-url" target="_blank" rel="noopener" aria-hidden="true"></a>
+            <button id="ag-open-chat" type="button" hidden>چت</button>
+          </div>
+
+          <section class="ag-panel ag-moves-panel">
+            <h3>تاریخچهٔ حرکات</h3>
+            <div id="ag-move-list" class="ag-move-list">هنوز حرکتی ثبت نشده.</div>
+          </section>
+
+          <section class="ag-panel ag-chat-panel">
+            <h3>چت</h3>
+            <div id="ag-chat-list" class="ag-chat-list"></div>
+            <form id="ag-chat-form" class="ag-chat-form">
+              <input id="ag-chat-input" type="text" maxlength="500"
+                placeholder="پیامت را بنویس..." autocomplete="off">
+              <button class="button button-primary" type="submit">ارسال</button>
+            </form>
+          </section>
+
+          <section class="ag-controls-panel">
+            <div class="ag-voice-panel">
+              <button id="ag-mic" class="button button-primary" type="button">روشن کردن میکروفون</button>
+              <button id="ag-leave-voice" class="button button-outline" type="button" hidden>قطع گفت‌وگوی صوتی</button>
+              <p id="ag-voice-status">میکروفون خاموش است.</p>
+            </div>
+            <button id="ag-takeback" class="button button-outline" type="button">درخواست برگشت آخرین حرکت</button>
+            <button id="ag-resign" class="button button-outline" type="button">تسلیم شدن</button>
+          </section>
+        </aside>
+
         <section class="ag-board-panel">
           <div class="ag-player-info">
             <span id="ag-opponent-color">مهره حریف</span>
             <span id="ag-opponent-name">بازیکن مقابل</span>
           </div>
-
           <div id="ag-board" class="ag-board"></div>
           <div class="ag-clocks" aria-live="off">
             <div class="ag-clock"><span>سفید</span><strong id="ag-clock-white">--:--</strong></div>
             <div class="ag-clock"><span>سیاه</span><strong id="ag-clock-black">--:--</strong></div>
           </div>
-
           <div class="ag-player-info">
-            <span id="ag-my-color">مهره شما</span>
-            <span>شما</span>
+            <span id="ag-my-color">مهره شما</span><span>شما</span>
           </div>
-
-          <div id="ag-status" class="ag-status">
-            در حال اتصال به بازی...
-          </div>
-
-          <div class="ag-game-actions">
-            <button id="ag-draw" class="button button-outline">
-              پیشنهاد مساوی
-            </button>
-            <button id="ag-resign" class="button button-outline">
-              تسلیم شدن
-            </button>
-          </div>
-
-          <div class="ag-voice-panel">
-            <h3>گفت‌وگوی صوتی</h3>
-            <button id="ag-mic" class="button button-primary">
-              روشن کردن میکروفون
-            </button>
-            <button id="ag-leave-voice" class="button button-outline">
-              قطع گفت‌وگوی صوتی
-            </button>
-            <p id="ag-voice-status">
-              گفت‌وگوی صوتی خاموش است.
-            </p>
-          </div>
+          <div id="ag-status" class="ag-status">در حال اتصال به بازی...</div>
         </section>
-
-        <aside class="ag-side-panel">
-          <section class="ag-panel">
-            <h3>حرکت‌های بازی</h3>
-            <div id="ag-move-list" class="ag-move-list">
-              هنوز حرکتی ثبت نشده.
-            </div>
-          </section>
-
-          <section class="ag-panel">
-            <h3>چت زنده</h3>
-            <div id="ag-chat-list" class="ag-chat-list"></div>
-            <form id="ag-chat-form" class="ag-chat-form">
-              <input id="ag-chat-input"
-                type="text"
-                maxlength="500"
-                placeholder="پیامت را بنویس..."
-                autocomplete="off">
-              <button class="button button-primary" type="submit">
-                ارسال
-              </button>
-            </form>
-          </section>
-        </aside>
       </div>
     `;
 
@@ -1805,9 +1773,144 @@
         }
       }
 
-    `;
+      /* Reference layout: move history, large chat and controls on the left;
+         the chessboard occupies the larger right-hand column. */
+      @media (min-width: 901px) {
+        body.ag-room-active { overflow:hidden !important; }
+        body.ag-room-active .app-shell {
+          position:fixed !important; inset:0 !important; width:100% !important;
+          max-width:none !important; margin:0 !important; padding:0 !important;
+          overflow:hidden !important;
+        }
+        body.ag-room-active #ag-game-screen.ag-game-screen {
+          position:fixed !important; inset:0 !important; z-index:100 !important;
+          box-sizing:border-box !important; width:100vw !important; height:100dvh !important;
+          margin:0 !important; padding:18px 28px !important; overflow:hidden !important;
+        }
+        #ag-game-screen .ag-game-layout {
+          display:grid !important; direction:ltr !important;
+          grid-template-columns:minmax(310px,.78fr) minmax(480px,1.08fr) !important;
+          gap:14px !important; align-items:stretch !important;
+          width:100% !important; height:100% !important; min-height:0 !important;
+        }
+        #ag-game-screen .ag-side-panel {
+          direction:rtl !important; display:grid !important;
+          grid-template-rows:36px minmax(105px,.78fr) minmax(190px,2fr) minmax(94px,.72fr) !important;
+          gap:9px !important; min-width:0 !important; min-height:0 !important;
+          height:100% !important; overflow:hidden !important;
+        }
+        #ag-game-screen .ag-game-header {
+          display:flex !important; align-items:center !important; justify-content:flex-start !important;
+          flex-wrap:nowrap !important; gap:7px !important; min-width:0 !important;
+          height:36px !important; margin:0 !important; padding:0 3px !important;
+          background:transparent !important; border:0 !important; box-shadow:none !important;
+        }
+        #ag-game-screen .ag-game-header button {
+          min-height:30px !important; padding:4px 10px !important; font-size:11px !important;
+          white-space:nowrap !important;
+        }
+        #ag-game-screen .ag-room-code-label { color:#a8b5c8; font-size:10px; white-space:nowrap; }
+        #ag-game-screen .ag-invite-url { display:none !important; }
+        #ag-game-screen .ag-moves-panel,
+        #ag-game-screen .ag-chat-panel {
+          display:flex !important; flex-direction:column !important;
+          min-height:0 !important; overflow:hidden !important;
+          padding:10px 12px !important; gap:6px !important;
+        }
+        #ag-game-screen .ag-panel h3 {
+          flex:0 0 auto !important; margin:0 !important; padding-bottom:6px !important;
+          font-size:14px !important;
+        }
+        #ag-game-screen .ag-move-list {
+          flex:1 1 auto !important; min-height:0 !important; overflow-y:auto !important;
+          line-height:1.8 !important; padding:2px 4px !important;
+        }
+        #ag-game-screen .ag-chat-list {
+          flex:1 1 auto !important; height:auto !important; min-height:0 !important;
+          overflow-y:auto !important; padding:9px !important;
+        }
+        #ag-game-screen .ag-chat-form { flex:0 0 auto !important; margin:0 !important; }
+        #ag-game-screen .ag-chat-form input { min-height:36px !important; padding:7px 9px !important; }
+        #ag-game-screen .ag-chat-form button { min-height:36px !important; padding:5px 12px !important; }
+        #ag-game-screen .ag-controls-panel {
+          display:grid !important; grid-template-columns:1.15fr 1fr 1fr !important;
+          align-items:stretch !important; gap:7px !important; min-height:0 !important;
+          padding:7px !important; border-radius:13px !important;
+          background:linear-gradient(145deg,#10243d,#09182b) !important;
+          border:1px solid rgba(215,173,72,.25) !important;
+        }
+        #ag-game-screen .ag-voice-panel {
+          display:flex !important; flex-direction:column !important; justify-content:center !important;
+          gap:3px !important; margin:0 !important; padding:0 !important;
+          border:0 !important; background:transparent !important; min-width:0 !important;
+        }
+        #ag-game-screen .ag-voice-panel button,
+        #ag-game-screen #ag-takeback,
+        #ag-game-screen #ag-resign {
+          min-width:0 !important; min-height:44px !important; padding:5px 7px !important;
+          font-size:11px !important; line-height:1.35 !important; white-space:normal !important;
+        }
+        #ag-game-screen .ag-voice-panel p {
+          margin:0 !important; font-size:9px !important; line-height:1.2 !important;
+          color:#a8b5c8 !important; text-align:center !important;
+        }
+        #ag-game-screen .ag-board-panel {
+          direction:rtl !important; display:grid !important;
+          grid-template-rows:28px minmax(0,1fr) 44px 24px 38px !important;
+          gap:5px !important; align-items:center !important; justify-items:center !important;
+          min-width:0 !important; min-height:0 !important; height:100% !important;
+          box-sizing:border-box !important; padding:12px 16px !important; overflow:hidden !important;
+        }
+        #ag-game-screen .ag-board-panel > .ag-player-info {
+          width:100% !important; min-height:0 !important; padding:2px 4px !important;
+          font-size:12px !important; line-height:1.2 !important;
+        }
+        #ag-game-screen #ag-board {
+          width:min(100%, calc(100dvh - 205px), 700px) !important;
+          height:auto !important; max-height:100% !important; aspect-ratio:1 / 1 !important;
+          margin:0 auto !important; align-self:center !important;
+        }
+        #ag-game-screen .ag-clocks {
+          width:min(100%,700px) !important; max-width:none !important; height:44px !important;
+          margin:0 !important; gap:10px !important;
+        }
+        #ag-game-screen .ag-clock { min-height:40px !important; padding:4px 10px !important; }
+        #ag-game-screen .ag-clock strong { font-size:18px !important; }
+        #ag-game-screen .ag-status {
+          width:100% !important; min-height:0 !important; margin:0 !important;
+          padding:7px 10px !important; font-size:12px !important;
+        }
+      }
+      @media (min-width: 901px) and (max-height: 720px) {
+        body.ag-room-active #ag-game-screen.ag-game-screen { padding:10px 20px !important; }
+        #ag-game-screen .ag-side-panel {
+          grid-template-rows:30px minmax(78px,.7fr) minmax(145px,2fr) minmax(82px,.72fr) !important;
+          gap:6px !important;
+        }
+        #ag-game-screen .ag-board-panel {
+          grid-template-rows:22px minmax(0,1fr) 38px 20px 32px !important;
+          padding:7px 10px !important; gap:3px !important;
+        }
+        #ag-game-screen #ag-board { width:min(100%, calc(100dvh - 160px), 620px) !important; }
+        #ag-game-screen .ag-controls-panel { gap:4px !important; padding:5px !important; }
+        #ag-game-screen .ag-voice-panel button,
+        #ag-game-screen #ag-takeback,
+        #ag-game-screen #ag-resign { min-height:38px !important; font-size:10px !important; }
+      }
+      @media (max-width: 900px) {
+        body.ag-room-active { overflow:auto !important; }
+        #ag-game-screen.ag-game-screen { position:relative !important; inset:auto !important; min-height:100dvh !important; padding:12px !important; overflow:visible !important; }
+        #ag-game-screen .ag-game-layout { display:flex !important; flex-direction:column-reverse !important; height:auto !important; gap:12px !important; }
+        #ag-game-screen .ag-side-panel { display:flex !important; flex-direction:column !important; gap:10px !important; }
+        #ag-game-screen .ag-game-header { display:flex !important; gap:7px !important; flex-wrap:wrap !important; margin:0 !important; }
+        #ag-game-screen .ag-board-panel { padding:10px !important; }
+        #ag-game-screen #ag-board { width:min(100%, calc(100vw - 44px)) !important; margin:6px auto !important; }
+        #ag-game-screen .ag-controls-panel { display:grid !important; grid-template-columns:1fr 1fr !important; gap:8px !important; }
+        #ag-game-screen .ag-voice-panel { grid-column:1 / -1 !important; margin:0 !important; }
+        #ag-game-screen .ag-chat-list { height:240px !important; }
+      }
 
-    document.head.appendChild(style);
+    
   }
 
   // =========================================
