@@ -511,8 +511,8 @@
   function setProfileAvatar(user) {
     const avatar = $("#profile-avatar");
     if (!avatar) return;
-    avatar.textContent = (user.display_name || user.username || "A").charAt(0).toUpperCase();
-    avatar.style.backgroundImage = user.avatar_url ? "url('" + user.avatar_url.replace(/['()\\\\]/g, "") + "')" : "";
+    avatar.textContent = user.avatar_url ? "" : (user.display_name || user.username || "A").charAt(0).toUpperCase();
+    avatar.style.backgroundImage = user.avatar_url ? "url(\"" + user.avatar_url.replace(/['()\\\\]/g, "") + "\")" : "";
     avatar.style.backgroundSize = "cover";
     avatar.style.backgroundPosition = "center";
   }
