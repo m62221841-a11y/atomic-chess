@@ -1,0 +1,358 @@
+"use strict";
+
+const express = require("express");
+const crypto = require("crypto");
+const { pool } = require("../config/database");
+const { requireAuth } = require("../middleware/auth");
+
+const router = express.Router();
+const USERNAME_RE = /^[a-zA-Z0-9_]{3,30}$/;
+
+function parseId(value) {
+  const id = String(value || "");
+  return /^\d{1,18}$/.test(id) ? id : null;
+}
+
+async function notify(client, userId, type, title, body, data = {}) {
+  await client.query(
+    `INSERT INTO notifications (user_id, type, title, body, data)
+     VALUES ($1, $2, $3, $4, $5::jsonb)`,
+    [userId, type, title, body, JSON.stringify(data)]
+  );
+}
+
+// Search accounts by exact/prefix username. Never exposes email or private data.
+router.get("/players/search", requireAuth, async (req, res, next) => {
+  try {
+    const query = String(req.query.q || "").trim();
+    if (query.length < 2 || query.length > 30) {
+      return res.status(400).json({ error: "نام کاربری باید بین ۲ تا ۳۰ نویسه باشد." });
+    }
+    const result = await pool.query(
+      `SELECT id, username, display_name, avatar_url, rating
+       FROM users
+       WHERE is_banned = FALSE AND id <> $1
+         AND username ILIKE $2 ESCAPE '\\'
+       ORDER BY CASE WHEN LOWER(username) = LOWER($3) THEN 0 ELSE 1 END,
+                rating DESC
+       LIMIT 12`,
+      [req.user.id, query.replace(/[\\%_]/g, "\\$&") + "%", query]
+    );
+    return res.json({ users: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Friend requests inbox and outgoing requests.
+router.get("/friends/requests", requireAuth, async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT fr.id, fr.status, fr.created_at, fr.requester_id, fr.addressee_id,
+              u.username, u.display_name, u.avatar_url, u.rating,
+              CASE WHEN fr.addressee_id = $1 THEN 'incoming' ELSE 'outgoing' END AS direction
+       FROM friend_requests fr
+       JOIN users u ON u.id = CASE WHEN fr.addressee_id = $1 THEN fr.requester_id ELSE fr.addressee_id END
+       WHERE fr.requester_id = $1 OR fr.addressee_id = $1
+       ORDER BY fr.created_at DESC LIMIT 100`,
+      [req.user.id]
+    );
+    return res.json({ requests: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/friends/requests", requireAuth, async (req, res, next) => {
+  const username = String(req.body?.username || "").trim();
+  if (!USERNAME_RE.test(username)) {
+    return res.status(400).json({ error: "نام کاربری معتبر نیست." });
+  }
+  try {
+    const target = await pool.query(
+      "SELECT id, username FROM users WHERE LOWER(username) = LOWER($1) AND is_banned = FALSE LIMIT 1",
+      [username]
+    );
+    if (!target.rows[0]) return res.status(404).json({ error: "این بازیکن پیدا نشد." });
+    if (String(target.rows[0].id) === String(req.user.id)) {
+      return res.status(400).json({ error: "نمی‌توانی برای خودت درخواست بفرستی." });
+    }
+    const existing = await pool.query(
+      `SELECT id, status, requester_id FROM friend_requests
+       WHERE (requester_id = $1 AND addressee_id = $2)
+          OR (requester_id = $2 AND addressee_id = $1)
+       LIMIT 1`,
+      [req.user.id, target.rows[0].id]
+    );
+    if (existing.rows[0]) {
+      return res.status(409).json({ error: "برای این بازیکن قبلاً درخواست ثبت شده یا دوستی وجود دارد." });
+    }
+    const created = await pool.query(
+      `INSERT INTO friend_requests (requester_id, addressee_id)
+       VALUES ($1, $2) RETURNING id, status, created_at`,
+      [req.user.id, target.rows[0].id]
+    );
+    await pool.query(
+      `INSERT INTO notifications (user_id, type, title, body, data)
+       VALUES ($1, 'friend_request', 'درخواست دوستی جدید', $2, $3::jsonb)`,
+      [target.rows[0].id, `${req.user.display_name} برایت درخواست دوستی فرستاد.`,
+        JSON.stringify({ requestId: created.rows[0].id, fromUserId: req.user.id })]
+    );
+    return res.status(201).json({ message: "درخواست دوستی ارسال شد.", request: created.rows[0] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/friends/requests/:id/respond", requireAuth, async (req, res, next) => {
+  const id = parseId(req.params.id);
+  const action = String(req.body?.action || "");
+  if (!id || !["accept", "reject"].includes(action)) {
+    return res.status(400).json({ error: "درخواست یا عملیات معتبر نیست." });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query(
+      "SELECT * FROM friend_requests WHERE id = $1 AND addressee_id = $2 FOR UPDATE",
+      [id, req.user.id]
+    );
+    const request = found.rows[0];
+    if (!request || request.status !== "pending") {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "درخواست در انتظار پاسخی پیدا نشد." });
+    }
+    const status = action === "accept" ? "accepted" : "rejected";
+    await client.query(
+      "UPDATE friend_requests SET status = $1, updated_at = NOW() WHERE id = $2",
+      [status, id]
+    );
+    await notify(client, request.requester_id, "friend_response",
+      action === "accept" ? "درخواست دوستی پذیرفته شد" : "درخواست دوستی رد شد",
+      action === "accept" ? `${req.user.display_name} درخواست دوستی‌ات را پذیرفت.` : `${req.user.display_name} درخواست دوستی‌ات را رد کرد.`,
+      { requestId: Number(id) });
+    await client.query("COMMIT");
+    return res.json({ message: action === "accept" ? "درخواست پذیرفته شد." : "درخواست رد شد." });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
+// Public club directory.
+router.get("/clubs", async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT c.id, c.name, c.slug, c.description, c.created_at,
+              u.username AS owner_username, u.display_name AS owner_display_name,
+              COUNT(cm.user_id)::INTEGER AS member_count
+       FROM clubs c JOIN users u ON u.id = c.owner_id
+       LEFT JOIN club_members cm ON cm.club_id = c.id
+       WHERE c.visibility = 'public'
+       GROUP BY c.id, u.username, u.display_name
+       ORDER BY member_count DESC, c.created_at DESC LIMIT 50`
+    );
+    return res.json({ clubs: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/clubs", requireAuth, async (req, res, next) => {
+  const name = String(req.body?.name || "").trim();
+  const description = String(req.body?.description || "").trim();
+  const visibility = req.body?.visibility === "private" ? "private" : "public";
+  if (name.length < 3 || name.length > 40) {
+    return res.status(400).json({ error: "نام کلن باید بین ۳ تا ۴۰ نویسه باشد." });
+  }
+  if (description.length > 300) {
+    return res.status(400).json({ error: "توضیحات کلن بیش از حد طولانی است." });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const slug = name.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, "-").replace(/^-|-$/g, "").slice(0, 38)
+      + "-" + crypto.randomBytes(2).toString("hex");
+    const created = await client.query(
+      `INSERT INTO clubs (name, slug, description, owner_id, visibility)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id, name, slug, description, owner_id, visibility, created_at`,
+      [name, slug, description, req.user.id, visibility]
+    );
+    await client.query(
+      "INSERT INTO club_members (club_id, user_id, role) VALUES ($1, $2, 'owner')",
+      [created.rows[0].id, req.user.id]
+    );
+    await client.query("COMMIT");
+    return res.status(201).json({ message: "کلن ساخته شد.", club: created.rows[0] });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    if (error.code === "23505") return res.status(409).json({ error: "نام این کلن قبلاً ثبت شده است." });
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
+router.get("/clubs/mine", requireAuth, async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT c.id, c.name, c.slug, c.description, c.visibility, cm.role,
+              (SELECT COUNT(*)::INTEGER FROM club_members all_members WHERE all_members.club_id = c.id) AS member_count
+       FROM club_members cm JOIN clubs c ON c.id = cm.club_id
+       WHERE cm.user_id = $1 ORDER BY c.name`,
+      [req.user.id]
+    );
+    return res.json({ clubs: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/clubs/:id/requests", requireAuth, async (req, res, next) => {
+  const clubId = parseId(req.params.id);
+  const message = String(req.body?.message || "").trim().slice(0, 300);
+  if (!clubId) return res.status(400).json({ error: "شناسه کلن معتبر نیست." });
+  try {
+    const clubResult = await pool.query("SELECT id, name, owner_id, visibility FROM clubs WHERE id = $1", [clubId]);
+    const club = clubResult.rows[0];
+    if (!club) return res.status(404).json({ error: "کلن پیدا نشد." });
+    if (String(club.owner_id) === String(req.user.id)) {
+      return res.status(400).json({ error: "تو سازنده این کلن هستی." });
+    }
+    const member = await pool.query("SELECT 1 FROM club_members WHERE club_id = $1 AND user_id = $2", [clubId, req.user.id]);
+    if (member.rows[0]) return res.status(409).json({ error: "عضو این کلن هستی." });
+    const created = await pool.query(
+      `INSERT INTO club_join_requests (club_id, user_id, message)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (club_id, user_id) DO UPDATE
+         SET message = EXCLUDED.message, status = 'pending', updated_at = NOW()
+       RETURNING id, status, created_at`,
+      [clubId, req.user.id, message]
+    );
+    await pool.query(
+      `INSERT INTO notifications (user_id, type, title, body, data)
+       VALUES ($1, 'club_join_request', 'درخواست عضویت کلن', $2, $3::jsonb)`,
+      [club.owner_id, `${req.user.display_name} درخواست عضویت در کلن «${club.name}» را فرستاد.`,
+        JSON.stringify({ clubId: Number(clubId), requestId: created.rows[0].id })]
+    );
+    return res.status(201).json({ message: "درخواست عضویت برای مدیر کلن ارسال شد.", request: created.rows[0] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/clubs/:id/requests", requireAuth, async (req, res, next) => {
+  const clubId = parseId(req.params.id);
+  if (!clubId) return res.status(400).json({ error: "شناسه کلن معتبر نیست." });
+  try {
+    const permission = await pool.query(
+      "SELECT role FROM club_members WHERE club_id = $1 AND user_id = $2",
+      [clubId, req.user.id]
+    );
+    if (!["owner", "admin"].includes(permission.rows[0]?.role)) {
+      return res.status(403).json({ error: "فقط مدیران کلن می‌توانند درخواست‌ها را ببینند." });
+    }
+    const result = await pool.query(
+      `SELECT r.id, r.message, r.created_at, u.id AS user_id, u.username, u.display_name, u.rating
+       FROM club_join_requests r JOIN users u ON u.id = r.user_id
+       WHERE r.club_id = $1 AND r.status = 'pending'
+       ORDER BY r.created_at`,
+      [clubId]
+    );
+    return res.json({ requests: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/clubs/:id/requests/:requestId/respond", requireAuth, async (req, res, next) => {
+  const clubId = parseId(req.params.id);
+  const requestId = parseId(req.params.requestId);
+  const action = String(req.body?.action || "");
+  if (!clubId || !requestId || !["accept", "reject"].includes(action)) {
+    return res.status(400).json({ error: "درخواست یا عملیات معتبر نیست." });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const permission = await client.query(
+      "SELECT role FROM club_members WHERE club_id = $1 AND user_id = $2 FOR UPDATE",
+      [clubId, req.user.id]
+    );
+    if (!["owner", "admin"].includes(permission.rows[0]?.role)) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "اجازه مدیریت این کلن را نداری." });
+    }
+    const found = await client.query(
+      "SELECT * FROM club_join_requests WHERE id = $1 AND club_id = $2 AND status = 'pending' FOR UPDATE",
+      [requestId, clubId]
+    );
+    const joinRequest = found.rows[0];
+    if (!joinRequest) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "درخواست در انتظار پاسخی پیدا نشد." });
+    }
+    const status = action === "accept" ? "accepted" : "rejected";
+    await client.query(
+      "UPDATE club_join_requests SET status = $1, updated_at = NOW() WHERE id = $2",
+      [status, requestId]
+    );
+    if (action === "accept") {
+      await client.query(
+        "INSERT INTO club_members (club_id, user_id, role) VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING",
+        [clubId, joinRequest.user_id]
+      );
+    }
+    await notify(client, joinRequest.user_id, "club_join_response",
+      action === "accept" ? "درخواست کلن پذیرفته شد" : "درخواست کلن رد شد",
+      action === "accept" ? "درخواست عضویتت پذیرفته شد." : "درخواست عضویتت رد شد.",
+      { clubId: Number(clubId), requestId: Number(requestId) });
+    await client.query("COMMIT");
+    return res.json({ message: action === "accept" ? "عضو جدید اضافه شد." : "درخواست رد شد." });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
+router.get("/notifications", requireAuth, async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, type, title, body, data, read_at, created_at
+       FROM notifications WHERE user_id = $1
+       ORDER BY created_at DESC LIMIT 60`,
+      [req.user.id]
+    );
+    return res.json({ notifications: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/notifications/read", requireAuth, async (req, res, next) => {
+  const ids = Array.isArray(req.body?.ids)
+    ? req.body.ids.map(parseId).filter(Boolean).slice(0, 100)
+    : [];
+  try {
+    if (ids.length) {
+      await pool.query(
+        "UPDATE notifications SET read_at = NOW() WHERE user_id = $1 AND id = ANY($2::bigint[])",
+        [req.user.id, ids]
+      );
+    } else {
+      await pool.query(
+        "UPDATE notifications SET read_at = NOW() WHERE user_id = $1 AND read_at IS NULL",
+        [req.user.id]
+      );
+    }
+    return res.json({ message: "اعلان‌ها به‌روزرسانی شدند." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+module.exports = router;
