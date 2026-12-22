@@ -75,6 +75,59 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
         .ac-bot-head { padding:12px; }
         .ac-bot-panel { padding:12px; }
         .ac-bot-moves { max-height:110px; }
+
+      }
+      /* Match the shared live-room purple theme in bot and tournament-bot games.
+         Board-square colors, piece artwork, and control geometry remain unchanged. */
+      body.ac-bot-active {
+        background:
+          radial-gradient(ellipse at 15% 5%, rgba(111,67,190,.16), transparent 36%),
+          radial-gradient(ellipse at 90% 35%, rgba(77,51,140,.13), transparent 38%),
+          #100d1c !important;
+      }
+      .ac-bot-head,.ac-bot-panel {
+        background:linear-gradient(145deg,rgba(40,33,62,.98),rgba(29,24,49,.99));
+        border-color:rgba(148,101,255,.24);
+        box-shadow:0 18px 48px rgba(0,0,0,.32),inset 0 1px rgba(255,255,255,.035);
+      }
+      .ac-bot-screen { color:#f6f2ff; }
+      .ac-bot-head h1,.ac-bot-modal-card h2 { color:#b18aff; }
+      .ac-bot-head p,.ac-bot-muted,.ac-bot-modal-card p { color:#a49bb9; }
+      .ac-bot-status {
+        background:#171327;
+        border:1px solid rgba(148,101,255,.22);
+        color:#c5aaff;
+      }
+      .ac-bot-actions button,.ac-bot-head button {
+        border-color:rgba(148,101,255,.48);
+        background:rgba(148,101,255,.08);
+        color:#c5aaff;
+      }
+      .ac-bot-primary {
+        background:linear-gradient(135deg,#9465ff,#7044d6)!important;
+        color:#fff!important;
+        border-color:#b18aff!important;
+      }
+      .ac-bot-level {
+        border-color:rgba(148,101,255,.35);
+        background:#171327;
+        color:#c5aaff;
+      }
+      .ac-bot-level[aria-pressed="true"] {
+        background:#9465ff;
+        color:#fff;
+      }
+      .ac-bot-modal { background:rgba(8,5,18,.78); }
+      .ac-bot-modal-card {
+        background:linear-gradient(145deg,#28213e,#171327);
+        border-color:rgba(148,101,255,.35);
+        box-shadow:0 18px 48px rgba(0,0,0,.34),0 0 34px rgba(148,101,255,.08);
+      }
+      .ac-bot-result-card { border-color:rgba(148,101,255,.4); }
+      .ac-bot-result-card .ac-bot-result-symbol {
+        color:#c5aaff;
+        background:rgba(148,101,255,.13);
+        border-color:rgba(148,101,255,.35);
       }
     `;
     document.head.appendChild(style);
@@ -263,7 +316,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "ثبت نتیجه مسابقه انجام نشد.");
       const status = $("ac-bot-status");
-      if (status) status.textContent += " · نتیجه لیگ ثبت شد.";
+      if (status) status.textContent += " · نتیجه مسابقه ثبت شد.";
     } catch (error) {
       tournamentResultSent = false;
       window.showToast?.(error.message, "error");
