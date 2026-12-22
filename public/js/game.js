@@ -2459,6 +2459,7 @@
   function disableGameActions() {
     if ($("ag-draw")) $("ag-draw").disabled = true;
     if ($("ag-resign")) $("ag-resign").disabled = true;
+    if ($("ag-takeback")) $("ag-takeback").disabled = true;
   }
 
   // =========================================
@@ -2483,6 +2484,12 @@
       return;
     }
     showInfo("درخواست برگشت حرکت برای حریف فرستاده شد.");
+    window.setTimeout(() => {
+      if (button?.textContent === "درخواست ارسال شد") {
+        button.disabled = false;
+        button.textContent = "درخواست برگشت آخرین حرکت";
+      }
+    }, 30000);
   }
 
   // =========================================
