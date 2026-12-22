@@ -1524,6 +1524,7 @@
       status.textContent = state.isCheckmate
         ? "کیش‌ومات! بازی به پایان رسید."
         : "بازی به پایان رسید.";
+      showGameResultOverlay(state.result?.result, state.result?.reason || (state.isCheckmate ? "checkmate" : ""));
       disableGameActions();
     } else if (turn === playerColor) {
       status.textContent = "نوبت شماست.";
@@ -1594,6 +1595,81 @@
     }
   }
 
+
+  function showGameResultOverlay(result, reason) {
+    const normalized = String(result || "draw").toLowerCase();
+    const isDraw = ["draw", "1/2-1/2", "stalemate", "threefold_repetition", "insufficient_material"].includes(normalized);
+    const winner = ["white_win", "1-0"].includes(normalized) ? "white"
+      : ["black_win", "0-1"].includes(normalized) ? "black" : null;
+    const won = !isDraw && winner && winner === playerColor;
+    const title = isDraw ? "بازی مساوی شد" : won ? "پیروزی!" : "باختی!";
+    const subtitle = isDraw ? "هیچ‌کدام برنده نشدید."
+      : winner === "white" ? "بازیکن سفید برنده شد." : winner === "black" ? "بازیکن سیاه برنده شد."
+      : "بازی به پایان رسید.";
+    const reasons = {
+      checkmate: "پایان با کیش‌ومات",
+      resignation: "پایان با تسلیم یکی از بازیکنان",
+      timeout: "پایان به دلیل تمام شدن زمان",
+      draw_agreement: "مساوی با توافق دو بازیکن",
+      stalemate: "مساوی با پات",
+      repetition: "مساوی با تکرار حرکت"
+    };
+    let overlay = document.getElementById("ag-result-overlay");
+    if (overlay?.dataset.result === normalized) return;
+    overlay?.remove();
+
+    const styleId = "ag-result-overlay-style";
+    if (!document.getElementById(styleId)) {
+      const style = document.createElement("style");
+      style.id = styleId;
+      style.textContent = `
+        #ag-result-overlay { position:fixed; inset:0; z-index:10050; display:grid; place-items:center; padding:18px; background:rgba(3,8,17,.76); backdrop-filter:blur(7px); animation:ag-result-in .22s ease-out; direction:rtl; }
+        #ag-result-overlay .ag-result-card { width:min(430px,100%); text-align:center; padding:30px 24px; border:1px solid rgba(240,207,121,.48); border-radius:24px; background:linear-gradient(145deg,#172b45,#081629); color:#f5f7fb; box-shadow:0 25px 90px rgba(0,0,0,.55),0 0 50px rgba(215,173,72,.12); }
+        #ag-result-overlay .ag-result-symbol { width:76px; height:76px; display:grid; place-items:center; margin:0 auto 14px; border-radius:50%; font-size:38px; background:rgba(215,173,72,.13); border:1px solid rgba(240,207,121,.35); }
+        #ag-result-overlay h2 { margin:0 0 9px; font-size:clamp(30px,7vw,42px); font-weight:950; color:#f0cf79; }
+        #ag-result-overlay p { margin:7px 0; color:#d5deea; }
+        #ag-result-overlay .ag-result-reason { color:#9eafc4; font-size:13px; margin:14px 0 20px; }
+        #ag-result-overlay .ag-result-actions { display:flex; gap:9px; justify-content:center; flex-wrap:wrap; }
+        #ag-result-overlay button { border:1px solid rgba(240,207,121,.45); border-radius:11px; padding:11px 17px; font-weight:800; cursor:pointer; background:#d7ad48; color:#101827; }
+        #ag-result-overlay button.ag-result-secondary { background:rgba(255,255,255,.06); color:#f1d58f; }
+        @keyframes ag-result-in { from { opacity:0; transform:scale(.98); } to { opacity:1; transform:scale(1); } }
+      `;
+      document.head.appendChild(style);
+    }
+    overlay = document.createElement("div");
+    overlay.id = "ag-result-overlay";
+    overlay.dataset.result = normalized;
+    const card = document.createElement("section");
+    card.className = "ag-result-card";
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-modal", "true");
+    const symbol = document.createElement("div");
+    symbol.className = "ag-result-symbol";
+    symbol.textContent = isDraw ? "½" : won ? "♛" : "♟";
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    const message = document.createElement("p");
+    message.textContent = subtitle;
+    const detail = document.createElement("p");
+    detail.className = "ag-result-reason";
+    detail.textContent = reasons[reason] || (reason ? String(reason) : "بازی به پایان رسید");
+    const actions = document.createElement("div");
+    actions.className = "ag-result-actions";
+    const home = document.createElement("button");
+    home.type = "button";
+    home.textContent = "بازگشت به خانه";
+    home.addEventListener("click", () => { window.location.href = "/"; });
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "ag-result-secondary";
+    close.textContent = "بستن نتیجه";
+    close.addEventListener("click", () => overlay.remove());
+    actions.append(home, close);
+    card.append(symbol, heading, message, detail, actions);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+  }
+
   // =========================================
   // Finish game
   // =========================================
@@ -1613,6 +1689,7 @@
 
     status.textContent =
       messages[data?.result] || "بازی به پایان رسید.";
+    showGameResultOverlay(data?.result, data?.reason);
 
     if (clockSnapshot) {
       clockSnapshot.running = false;
