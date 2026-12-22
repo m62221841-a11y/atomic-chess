@@ -23,6 +23,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
   let history = [];
   let lastMove = null;
   let tournamentResultSent = false;
+  let botHistorySaved = false;
   const activeBotAnimations = new Set();
 
   const $ = (id) => document.getElementById(id);
@@ -309,6 +310,30 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     animation.oncancel = cleanup;
   }
 
+  async function saveBotGameHistory() {
+    if (botHistorySaved || !game?.isGameOver()) return;
+    botHistorySaved = true;
+    const result = game.isCheckmate()
+      ? (game.turn() === "b" ? "win" : "loss")
+      : "draw";
+    try {
+      const response = await fetch("/api/users/me/bot-games", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pgn: game.pgn(), result, botLevel: level.id })
+      });
+      if (response.status === 401) return;
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "ثبت بازی بات در تاریخچه ناموفق بود.");
+      }
+    } catch (error) {
+      botHistorySaved = false;
+      window.showToast?.(error.message, "error");
+    }
+  }
+
   function showBotResultOverlay() {
     const result = game.isCheckmate() ? (game.turn() === "w" ? "loss" : "win") : "draw";
     const title = result === "win" ? "پیروزی!" : result === "loss" ? "باختی!" : "بازی مساوی شد";
@@ -351,7 +376,9 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
       }
     });
     overlay.querySelector("[data-restart]")?.addEventListener("click", () => {
-      game.reset(); history = []; selected = null; lastMove = null; botBusy = false;
+      game.reset();
+      game.header("White", "You", "Black", "Atomic Chess Bot");
+      history = []; selected = null; lastMove = null; botBusy = false; botHistorySaved = false;
       overlay.remove(); render();
     });
     overlay.querySelector("[data-home]")?.addEventListener("click", () => { window.location.href = "/"; });
@@ -445,7 +472,11 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     $("ac-bot-turn").textContent = status;
     $("ac-bot-moves").textContent = history.length ? history.join("   ") : "هنوز حرکتی انجام نشده.";
     $("ac-bot-level-label").textContent = "سطح: "+level.name;
-    if (game.isGameOver()) { showBotResultOverlay(); submitTournamentBotResult(); }
+    if (game.isGameOver()) {
+      showBotResultOverlay();
+      saveBotGameHistory();
+      submitTournamentBotResult();
+    }
     else $("ac-bot-result-overlay")?.remove();
   }
 
@@ -528,6 +559,8 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     lastMove = null;
     botBusy = false;
     tournamentResultSent = false;
+    botHistorySaved = false;
+    game.header("White", "You", "Black", "Atomic Chess Bot");
     document.body.classList.add("ac-bot-active");
     const shell = document.querySelector(".app-shell") || document.body;
     let screen = $("ac-bot-screen");
