@@ -244,6 +244,7 @@ router.get("/:username", async (req, res, next) => {
          games_won,
          games_lost,
          games_drawn,
+         experience_points,
          created_at
        FROM users
        WHERE LOWER(username) = LOWER($1)
