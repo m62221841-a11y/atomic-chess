@@ -1920,6 +1920,7 @@
   function setupPageButtons() {
     $("ag-draw")?.addEventListener("click", offerDraw);
     $("ag-resign")?.addEventListener("click", resign);
+    $("ag-takeback")?.addEventListener("click", requestTakeback);
     $("ag-mic")?.addEventListener("click", toggleMicrophone);
     $("ag-leave-voice")?.addEventListener("click", leaveVoice);
 
@@ -2458,6 +2459,30 @@
   function disableGameActions() {
     if ($("ag-draw")) $("ag-draw").disabled = true;
     if ($("ag-resign")) $("ag-resign").disabled = true;
+  }
+
+  // =========================================
+  // Takeback request
+  // =========================================
+
+  async function requestTakeback() {
+    if (isGameFinished() || isSpectator) return;
+    const button = $("ag-takeback");
+    if (button?.disabled) return;
+    if (button) {
+      button.disabled = true;
+      button.textContent = "درخواست ارسال شد";
+    }
+    const response = await emitWithAck("game:request-takeback", { roomCode });
+    if (!response.success) {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "درخواست برگشت آخرین حرکت";
+      }
+      showError(response.message || "ارسال درخواست برگشت حرکت انجام نشد.");
+      return;
+    }
+    showInfo("درخواست برگشت حرکت برای حریف فرستاده شد.");
   }
 
   // =========================================
@@ -3120,6 +3145,31 @@
     });
 
     socket.on("game:finished", finishGame);
+
+    socket.on("game:takeback-offered", async () => {
+      const accept = window.confirm("حریف درخواست کرده آخرین حرکت برگردانده شود. قبول می‌کنی؟");
+      const response = await emitWithAck("game:respond-takeback", { roomCode, accept });
+      if (!response.success) showError(response.message || "پاسخ به درخواست برگشت حرکت ناموفق بود.");
+      else if (!accept) showInfo("درخواست برگشت حرکت را رد کردی.");
+    });
+
+    socket.on("game:takeback-declined", () => {
+      const button = $("ag-takeback");
+      if (button) {
+        button.disabled = false;
+        button.textContent = "درخواست برگشت آخرین حرکت";
+      }
+      showInfo("حریف درخواست برگشت حرکت را نپذیرفت.");
+    });
+
+    socket.on("game:takeback-accepted", () => {
+      const button = $("ag-takeback");
+      if (button) {
+        button.disabled = false;
+        button.textContent = "درخواست برگشت آخرین حرکت";
+      }
+      showInfo("آخرین حرکت با موافقت دو طرف برگشت داده شد.");
+    });
 
     socket.on("game:draw-offered", async () => {
       const accept = window.confirm(
