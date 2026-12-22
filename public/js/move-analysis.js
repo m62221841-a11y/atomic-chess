@@ -8,6 +8,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
   let readyPromise = null;
   let active = null;
   let engineAvailable = true;
+  let analysisQueue = Promise.resolve();
 
   function startEngine() {
     if (readyPromise) return readyPromise;
@@ -72,19 +73,23 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
     return "";
   }
 
-  async function analyzeMove(beforeFen, afterFen, move, depth = 9) {
-    if (!beforeFen || !afterFen || !move) return "";
-    try {
-      const before = await evaluateFen(beforeFen, depth);
-      const after = await evaluateFen(afterFen, depth);
-      const bestPlayed = before.bestMove === move;
-      const loss = Math.max(0, before.score + after.score);
-      // after.score is from the opponent's point of view.
-      return classify(loss, bestPlayed, -after.score);
-    } catch (error) {
-      console.warn("Move analysis unavailable:", error.message);
-      return "";
-    }
+  function analyzeMove(beforeFen, afterFen, move, depth = 9) {
+    if (!beforeFen || !afterFen || !move) return Promise.resolve("");
+    const task = analysisQueue.then(async () => {
+      try {
+        const before = await evaluateFen(beforeFen, depth);
+        const after = await evaluateFen(afterFen, depth);
+        const bestPlayed = before.bestMove === move;
+        const loss = Math.max(0, before.score + after.score);
+        // after.score is from the opponent's point of view.
+        return classify(loss, bestPlayed, -after.score);
+      } catch (error) {
+        console.warn("Move analysis unavailable:", error.message);
+        return "";
+      }
+    });
+    analysisQueue = task.catch(() => "");
+    return task;
   }
 
   async function annotateRecentHistory(pgn, history, maxMoves = 12) {
