@@ -369,7 +369,7 @@
     });
     if (!(matches || []).length) box.textContent = "مسابقه‌ای با بات برنامه‌ریزی نشده است.";
   }
-  async function loadTournamentDetails(id) {
+  async function loadTournamentDetails(id, quiet = false) {
     try {
       const data = await request(`/${id}`);
       const tournament = data.tournament;
@@ -388,10 +388,7 @@
       renderBotTournamentMatches(tournament, data.botMatches || []);
 
       $("tournament-details").classList.remove("hidden");
-      $("tournament-details").scrollIntoView({
-        behavior: "smooth",
-        block: "start"
-      });
+      if (!quiet) $("tournament-details").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (error) {
       notify(error.message, "error");
     }
@@ -469,6 +466,11 @@
     }
 
     await loadTournaments();
+    window.setInterval(() => {
+      if (state.activeTournamentId && document.visibilityState === "visible") {
+        loadTournamentDetails(state.activeTournamentId, true);
+      }
+    }, 15000);
   }
 
   if (document.readyState === "loading") {
