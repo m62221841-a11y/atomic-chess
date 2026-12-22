@@ -1065,6 +1065,218 @@
         }
       }
 
+
+      /* Desktop game cockpit: keep every control inside one viewport. */
+      @media (min-width: 901px) and (min-height: 620px) {
+        html:has(body.ag-room-active), body.ag-room-active {
+          height:100%;
+          min-height:0;
+          overflow:hidden !important;
+        }
+        body.ag-room-active .app-shell {
+          height:100dvh;
+          min-height:0;
+          overflow:hidden;
+          display:flex;
+          flex-direction:column;
+          padding-top:8px;
+          padding-bottom:8px;
+        }
+        body.ag-room-active #ag-game-screen {
+          height:100%;
+          min-height:0;
+          max-height:100%;
+          overflow:hidden;
+          display:flex;
+          flex-direction:column;
+          padding:4px 0;
+          gap:8px;
+        }
+        body.ag-room-active .ag-game-screen .ag-game-header {
+          flex:0 0 auto;
+          min-height:0;
+          padding:10px 16px;
+          margin:0;
+          gap:12px;
+          flex-wrap:nowrap;
+          align-items:center;
+        }
+        body.ag-room-active .ag-game-screen .ag-game-header h1 { font-size:20px; }
+        body.ag-room-active .ag-game-screen .ag-game-header p { margin:2px 0; font-size:11px; }
+        body.ag-room-active .ag-game-screen .ag-invite-url {
+          font-size:10px !important;
+          line-height:1.25;
+          white-space:nowrap;
+          overflow:hidden;
+          text-overflow:ellipsis;
+          max-width:44vw;
+        }
+        body.ag-room-active .ag-game-screen .ag-header-actions {
+          flex-wrap:nowrap;
+          gap:6px;
+        }
+        body.ag-room-active .ag-game-screen .ag-header-actions button {
+          min-height:34px;
+          padding:6px 10px;
+          font-size:11px;
+          white-space:nowrap;
+        }
+        body.ag-room-active .ag-game-screen .ag-game-layout {
+          flex:1 1 auto;
+          min-height:0;
+          height:auto;
+          grid-template-columns:minmax(0,1.28fr) minmax(300px,.72fr);
+          gap:12px;
+          align-items:stretch;
+          overflow:hidden;
+        }
+        body.ag-room-active .ag-game-screen .ag-board-panel {
+          min-height:0;
+          height:100%;
+          overflow:hidden;
+          padding:8px 12px;
+          display:grid;
+          grid-template-rows:auto minmax(0,1fr) auto auto auto auto;
+          align-content:stretch;
+          gap:4px;
+        }
+        body.ag-room-active .ag-game-screen .ag-player-info {
+          padding:2px 4px;
+          min-height:20px;
+          font-size:11px;
+        }
+        body.ag-room-active .ag-game-screen .ag-board {
+          width:min(100%, 42vw, calc(100dvh - 470px));
+          height:auto;
+          max-width:none;
+          min-width:0;
+          aspect-ratio:1;
+          margin:0 auto;
+          align-self:center;
+          border-width:4px;
+        }
+        body.ag-room-active .ag-game-screen .ag-square { font-size:clamp(22px,3.2vw,48px); }
+        body.ag-room-active .ag-game-screen .ag-clocks {
+          width:100%;
+          max-width:none;
+          gap:8px;
+          margin:0;
+        }
+        body.ag-room-active .ag-game-screen .ag-clock {
+          min-height:36px;
+          padding:5px 10px;
+          border-radius:9px;
+          font-size:11px;
+        }
+        body.ag-room-active .ag-game-screen .ag-clock strong { font-size:17px; }
+        body.ag-room-active .ag-game-screen .ag-status {
+          margin:0;
+          padding:6px 9px;
+          min-height:30px;
+          font-size:11px;
+        }
+        body.ag-room-active .ag-game-screen .ag-game-actions {
+          margin:0;
+          gap:8px;
+        }
+        body.ag-room-active .ag-game-screen .ag-game-actions button {
+          min-height:32px;
+          padding:5px 8px;
+          font-size:11px;
+        }
+        body.ag-room-active .ag-game-screen .ag-voice-panel {
+          margin:0;
+          padding:6px 9px;
+          border-radius:10px;
+          display:grid;
+          grid-template-columns:auto auto minmax(0,1fr);
+          align-items:center;
+          gap:6px;
+        }
+        body.ag-room-active .ag-game-screen .ag-voice-panel h3 {
+          grid-column:1 / -1;
+          margin:0;
+          padding:0 0 4px;
+          font-size:12px;
+        }
+        body.ag-room-active .ag-game-screen .ag-voice-panel button {
+          margin:0;
+          min-height:30px;
+          padding:4px 8px;
+          font-size:10px;
+          white-space:nowrap;
+        }
+        body.ag-room-active .ag-game-screen .ag-voice-panel p {
+          margin:0;
+          font-size:10px;
+          line-height:1.3;
+        }
+        body.ag-room-active .ag-game-screen .ag-side-panel {
+          min-height:0;
+          height:100%;
+          overflow:hidden;
+          display:grid;
+          grid-template-rows:minmax(100px,.65fr) minmax(0,1.35fr);
+          gap:10px;
+        }
+        body.ag-room-active .ag-game-screen .ag-side-panel > .ag-panel {
+          min-height:0;
+          overflow:hidden;
+          padding:10px;
+          display:flex;
+          flex-direction:column;
+          gap:6px;
+        }
+        body.ag-room-active .ag-game-screen .ag-panel h3 {
+          flex:0 0 auto;
+          margin:0;
+          padding-bottom:6px;
+          font-size:13px;
+        }
+        body.ag-room-active .ag-game-screen .ag-move-list {
+          min-height:0;
+          overflow-y:auto;
+          font-size:11px;
+          line-height:1.55;
+        }
+        body.ag-room-active .ag-game-screen .ag-move-row { padding:2px 0; gap:5px; }
+        body.ag-room-active .ag-game-screen .ag-chat-list {
+          flex:1 1 auto;
+          min-height:0;
+          height:auto;
+          overflow-y:auto;
+          gap:6px;
+          padding:7px;
+        }
+        body.ag-room-active .ag-game-screen .ag-chat-message {
+          padding:6px 8px;
+          font-size:11px;
+        }
+        body.ag-room-active .ag-game-screen .ag-chat-form {
+          flex:0 0 auto;
+          margin:0;
+          gap:6px;
+        }
+        body.ag-room-active .ag-game-screen .ag-chat-form input {
+          min-height:34px;
+          padding:6px 8px;
+          font-size:12px;
+        }
+        body.ag-room-active .ag-game-screen .ag-chat-form button {
+          min-height:34px;
+          padding:5px 10px;
+          font-size:11px;
+        }
+      }
+      @media (min-width: 901px) and (max-height: 760px) {
+        body.ag-room-active .ag-game-screen .ag-board {
+          width:min(100%, 40vw, calc(100dvh - 490px));
+        }
+        body.ag-room-active .ag-game-screen .ag-board-panel { padding:6px 10px; gap:3px; }
+        body.ag-room-active .ag-game-screen .ag-voice-panel { padding:4px 8px; }
+        body.ag-room-active .ag-game-screen .ag-voice-panel h3 { display:none; }
+      }
+
     `;
 
     document.head.appendChild(style);
