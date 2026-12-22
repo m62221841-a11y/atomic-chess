@@ -136,5 +136,14 @@ CREATE TABLE IF NOT EXISTS tournament_bot_matches (
 CREATE INDEX IF NOT EXISTS tournament_bot_matches_tournament_idx
   ON tournament_bot_matches(tournament_id, status, round_number);
 
+CREATE TABLE IF NOT EXISTS tournament_bye_advancements (
+  id BIGSERIAL PRIMARY KEY,
+  tournament_id BIGINT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+  round_number SMALLINT NOT NULL CHECK (round_number > 0),
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE (tournament_id, round_number, user_id)
+);
+
+
 
 COMMIT;
