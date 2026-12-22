@@ -570,6 +570,25 @@ function registerGameSocket(io) {
     // Join game
     // -----------------------------
 
+    socket.on("game:watch", async (payload = {}, callback) => {
+      try {
+        const roomCode = normalizeCode(payload.roomCode);
+        const roomResult = await pool.query("SELECT * FROM rooms WHERE room_code = $1", [roomCode]);
+        const room = roomResult.rows[0];
+        if (!room) throw new Error("اتاق پیدا نشد.");
+        const gameResult = await pool.query("SELECT * FROM games WHERE room_id = $1 ORDER BY started_at DESC LIMIT 1", [room.id]);
+        const gameRow = gameResult.rows[0];
+        if (!gameRow) throw new Error("این مسابقه هنوز شروع نشده است.");
+        const chess = loadGame(gameRow.fen, gameRow.pgn);
+        const gameState = getGameState(chess);
+        gameState.clock = getClockSnapshot(gameRow);
+        await socket.join(getGameRoom(roomCode));
+        socket.data.isSpectator = true;
+        reply(callback, { success: true, roomCode, color: "spectator", spectator: true, game: gameState, pgn: gameRow.pgn });
+        const spectators = (await io.in(getGameRoom(roomCode)).fetchSockets()).filter(item => item.data?.isSpectator).length;
+        io.to(getGameRoom(roomCode)).emit("game:spectators", { count: spectators });
+      } catch (error) { reply(callback, { success: false, message: error.message || "تماشای مسابقه ممکن نیست." }); }
+    });
     socket.on("game:join", async (payload = {}, callback) => {
       let client;
 
