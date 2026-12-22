@@ -210,7 +210,7 @@
     const inviteDisplay = $("ag-invite-url");
     if (inviteDisplay) {
       const inviteLink = new URL(
-        `/?room=${encodeURIComponent(roomCode)}`,
+        `/?room=${encodeURIComponent(roomCode)}&joined=1`,
         window.location.origin
       ).toString();
       inviteDisplay.href = inviteLink;
@@ -2678,7 +2678,7 @@
         { transform: "translate(" + dx + "px, " + dy + "px) scale(" +
           (endRect.width / movingPiece.rect.width) + ")" }
       ],
-      { duration: 230, easing: "cubic-bezier(.2,.75,.25,1)" }
+      { duration: 380, easing: "cubic-bezier(.22,.75,.18,1)", fill: "both" }
     );
     animation.onfinish = () => {
       clone.remove();
@@ -3675,7 +3675,7 @@
       }
 
       scheduleRoomCheck();
-    }, 2000);
+    }, 500);
   }
 
   async function startGame() {
