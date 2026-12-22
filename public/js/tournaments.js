@@ -86,8 +86,10 @@
     meta.className = "tournament-meta";
     meta.textContent =
       `سازنده: ${tournament.owner_display_name || tournament.owner_username} · ` +
-      `${tournament.participant_count}/${tournament.max_players} بازیکن · ` +
-      `زمان: ${tournament.time_control}`;
+      `${tournament.participant_count}/${tournament.max_players} شرکت‌کننده · ` +
+      `زمان: ${tournament.time_control} · ` +
+      `قالب: ${tournament.format === "single_elimination" ? "حذفی" : tournament.format === "groups" ? "گروهی" : "دوره‌ای"} · ` +
+      `ورودی نمایشی: ${Number(tournament.demo_entry_amount || 0).toLocaleString("fa-IR")} تومان`;
 
     const actions = document.createElement("div");
     actions.className = "tournament-card-actions";
@@ -376,7 +378,8 @@
       $("tournament-detail-title").textContent = tournament.name;
       $("tournament-detail-meta").textContent =
         `${statusLabel(tournament.status)} · ` +
-        `${tournament.participant_count}/${tournament.max_players} بازیکن · ` +
+        `${tournament.participant_count}/${tournament.max_players} شرکت‌کننده · ` +
+        `قالب: ${tournament.format === "single_elimination" ? "حذفی" : tournament.format === "groups" ? "گروهی" : "دوره‌ای"} · ` +
         `زمان بازی ${tournament.time_control}`;
 
       renderStandings(data.standings || []);
@@ -414,7 +417,8 @@
           timeControl: formData.get("timeControl"),
           format: formData.get("format"),
           isPrivate: formData.get("privacy") === "private",
-          prizeDescription: formData.get("prizeDescription")
+          prizeDescription: formData.get("prizeDescription"),
+          demoEntryAmount: Number(formData.get("demoEntryAmount") || 0)
         }
       });
 
