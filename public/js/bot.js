@@ -634,7 +634,7 @@ import { createBotTurnGuard } from "./bot-turn-guard.mjs";
         console.error("Atomic Chess bot turn failed:", error);
         render();
         const status = $("ac-bot-status");
-        if (status) status.textContent = "حرکت بات انجام نشد. بازی را دوباره شروع کن.";
+        if (status) status.textContent = window.AtomicLanguage?.get?.() === "en" ? "The bot could not move. Please restart the game." : "حرکت بات انجام نشد. بازی را دوباره شروع کن.";
       }
     }, 30);
   }
