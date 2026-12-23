@@ -59,6 +59,13 @@
       else section.appendChild(card);
     }
 
+    const anchor = options.before();
+    if (anchor && anchor.parentElement === section && card.nextElementSibling !== anchor) {
+      section.insertBefore(card, anchor);
+    } else if (card.parentElement !== section) {
+      section.appendChild(card);
+    }
+
     card.hidden = false;
     card.classList.remove("hidden");
     card.removeAttribute("aria-hidden");
