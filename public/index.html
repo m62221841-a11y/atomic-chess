@@ -33,20 +33,20 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/css/style.css?v=20261223-atomic-v2">
+  <link rel="stylesheet" href="/css/style.css?v=20261223-atomic-v3">
 
   <script src="/socket.io/socket.io.js" defer></script>
-  <script src="/js/language.js?v=20261223-atomic-v2" defer></script>
+  <script src="/js/language.js?v=20261223-atomic-v3" defer></script>
 
   <script type="module" src="/js/move-analysis.js"></script>
   <script src="/js/auth.js?v=20261223-unified-polish" defer></script>
   <script src="/js/game.js?v=20261223-unified-polish" defer></script>
   <script type="module" src="/js/bot.js?v=20261223-unified-polish"></script>
-  <script src="/js/app.js?v=20261223-atomic-v2" defer></script>
-  <script src="/js/tournaments.js?v=20261223-atomic-v2" defer></script>
-  <script src="/js/competitions.js?v=20261223-atomic-v2" defer></script>
-  <script src="/js/social.js?v=20261223-atomic-v2" defer></script>
-  <script src="/js/seasonal.js?v=20261223-atomic-v2" defer></script>
+  <script src="/js/app.js?v=20261223-atomic-v3" defer></script>
+  <script src="/js/tournaments.js?v=20261223-atomic-v3" defer></script>
+  <script src="/js/competitions.js?v=20261223-atomic-v3" defer></script>
+  <script src="/js/social.js?v=20261223-atomic-v3" defer></script>
+  <script src="/js/seasonal.js?v=20261223-atomic-v3" defer></script>
   <script src="/js/account-recovery.js" defer></script>
 </head>
 
@@ -322,6 +322,14 @@
           </button>
         </div>
 
+        <section class="tournament-create-card season-standings-card feature-standings-card" aria-labelledby="current-season-title">
+          <div class="section-heading">
+            <div><h3 id="current-season-title">رتبه‌بندی فصل جاری</h3><p class="section-note" id="current-season-label"></p></div>
+            <button class="text-button" id="refresh-season-standings" type="button">بروزرسانی ↻</button>
+          </div>
+          <div id="current-season-standings" class="season-standings-list" aria-live="polite">در حال دریافت جدول فصل...</div>
+        </section>
+
         <div class="tournament-create-card" id="tournament-create-card">
           <h3>ساخت لیگ جدید</h3>
           <p>لیگ‌ها کاملاً رایگان‌اند؛ با دوستانت یا بات‌ها بازی کن و جدول امتیازات بساز.</p>
@@ -385,13 +393,6 @@
             <button class="button button-outline" type="submit">ورود با کد</button>
           </form>
         </div>
-
-        <section class="tournament-create-card season-standings-card">
-          <div class="section-heading">
-            <div><h3>رتبه‌بندی فصل جاری</h3><p class="section-note" id="current-season-label"></p></div>
-          </div>
-          <div id="current-season-standings" class="season-standings-list">در حال دریافت جدول فصل...</div>
-        </section>
 
         <div class="tournament-grid" id="tournaments-list">
           <div class="empty-state"><p>در حال دریافت لیگ‌ها...</p></div>
@@ -488,6 +489,13 @@
           <div><span class="section-kicker">گروه‌های بازیکنان</span><h2>کلن‌ها</h2></div>
           <button class="text-button" id="refresh-clubs-button" type="button">بروزرسانی ↻</button>
         </div>
+        <section class="tournament-create-card clan-standings-card feature-standings-card" aria-labelledby="club-standings-title">
+          <div class="section-heading">
+            <div><h3 id="club-standings-title">رقابت کلن‌ها</h3><p class="section-note">رتبه‌بندی کلن‌های عمومی بر اساس میانگین امتیاز اعضا</p></div>
+            <button class="text-button" id="refresh-club-standings" type="button">بروزرسانی ↻</button>
+          </div>
+          <div id="club-leaderboard" class="season-standings-list" aria-live="polite">در حال دریافت رتبه‌بندی کلن‌ها...</div>
+        </section>
         <div class="tournament-create-card">
           <h3>ساخت کلن جدید</h3>
           <form id="create-club-form" class="tournament-create-form">
@@ -498,10 +506,6 @@
           </form>
         </div>
         <div id="clubs-list" class="tournament-grid">در حال دریافت کلن‌ها...</div>
-        <section class="tournament-create-card clan-standings-card">
-          <h3>رقابت کلن‌ها</h3>
-          <div id="club-leaderboard" class="season-standings-list">در حال دریافت رتبه‌بندی کلن‌ها...</div>
-        </section>
         <section class="club-chat-panel hidden" id="club-chat-panel" aria-live="polite">
           <div class="section-heading">
             <div><span class="section-kicker">گفت‌وگوی اعضا</span><h3 id="club-chat-title">چت کلن</h3></div>
