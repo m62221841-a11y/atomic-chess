@@ -15,6 +15,7 @@ const PgSession = require("connect-pg-simple")(session);
 const { Server } = require("socket.io");
 
 const { pool } = require("./src/config/database");
+const { purgeExpiredBotGameHistory } = require("./src/services/game-history-retention");
 
 const authRoutes = require("./src/routes/auth");
 const roomRoutes = require("./src/routes/rooms");
@@ -411,6 +412,9 @@ async function startServer() {
 
     await pool.query("ALTER TABLE games ADD COLUMN IF NOT EXISTS last_move_at TIMESTAMPTZ");
 
+    // Expire only personal bot-game PGN history; core match/game records remain intact.
+    await runBotHistoryRetentionCleanup();
+
     server.listen(PORT, "0.0.0.0", () => {
       console.log(
         `Atomic Chess server is running on port ${PORT}`
@@ -435,6 +439,11 @@ async function startServer() {
     }, 1000);
 
     clockSweepTimer.unref();
+
+    botHistoryCleanupTimer = setInterval(() => {
+      void runBotHistoryRetentionCleanup();
+    }, BOT_HISTORY_CLEANUP_INTERVAL_MS);
+    botHistoryCleanupTimer.unref();
   } catch (error) {
     console.error("Could not start Atomic Chess:", error);
     process.exit(1);
@@ -445,6 +454,25 @@ async function startServer() {
 let isShuttingDown = false;
 let clockSweepTimer = null;
 let clockSweepRunning = false;
+const BOT_HISTORY_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+let botHistoryCleanupTimer = null;
+let botHistoryCleanupRunning = false;
+
+async function runBotHistoryRetentionCleanup() {
+  if (botHistoryCleanupRunning || isShuttingDown) return;
+  botHistoryCleanupRunning = true;
+  try {
+    const deleted = await purgeExpiredBotGameHistory(pool);
+    if (deleted > 0) {
+      console.log(`Expired personal bot-game history removed: ${deleted}`);
+    }
+  } catch (error) {
+    // Cleanup must never prevent the chess server from starting or running.
+    console.error("Bot-game history retention cleanup failed:", error.message);
+  } finally {
+    botHistoryCleanupRunning = false;
+  }
+}
 
 async function shutdown(signal) {
   if (isShuttingDown) {
@@ -456,6 +484,11 @@ async function shutdown(signal) {
   if (clockSweepTimer) {
     clearInterval(clockSweepTimer);
     clockSweepTimer = null;
+  }
+
+  if (botHistoryCleanupTimer) {
+    clearInterval(botHistoryCleanupTimer);
+    botHistoryCleanupTimer = null;
   }
 
   console.log(
