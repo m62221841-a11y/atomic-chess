@@ -33,7 +33,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/css/style.css?v=20261223-atomic-v3">
+  <link rel="stylesheet" href="/css/style.css?v=20261223-atomic-v4">
 
   <script src="/socket.io/socket.io.js" defer></script>
   <script src="/js/language.js?v=20261223-atomic-v3" defer></script>
@@ -46,7 +46,7 @@
   <script src="/js/tournaments.js?v=20261223-atomic-v3" defer></script>
   <script src="/js/competitions.js?v=20261223-atomic-v3" defer></script>
   <script src="/js/social.js?v=20261223-atomic-v3" defer></script>
-  <script src="/js/seasonal.js?v=20261223-atomic-v3" defer></script>
+  <script src="/js/seasonal.js?v=20261223-atomic-v4" defer></script>
   <script src="/js/account-recovery.js" defer></script>
 </head>
 
@@ -322,7 +322,7 @@
           </button>
         </div>
 
-        <section class="tournament-create-card season-standings-card feature-standings-card" aria-labelledby="current-season-title">
+        <section id="season-standings-card" class="tournament-create-card season-standings-card feature-standings-card" aria-labelledby="current-season-title">
           <div class="section-heading">
             <div><h3 id="current-season-title">رتبه‌بندی فصل جاری</h3><p class="section-note" id="current-season-label"></p></div>
             <button class="text-button" id="refresh-season-standings" type="button">بروزرسانی ↻</button>
@@ -489,7 +489,7 @@
           <div><span class="section-kicker">گروه‌های بازیکنان</span><h2>کلن‌ها</h2></div>
           <button class="text-button" id="refresh-clubs-button" type="button">بروزرسانی ↻</button>
         </div>
-        <section class="tournament-create-card clan-standings-card feature-standings-card" aria-labelledby="club-standings-title">
+        <section id="club-standings-card" class="tournament-create-card clan-standings-card feature-standings-card" aria-labelledby="club-standings-title">
           <div class="section-heading">
             <div><h3 id="club-standings-title">رقابت کلن‌ها</h3><p class="section-note">رتبه‌بندی کلن‌های عمومی بر اساس میانگین امتیاز اعضا</p></div>
             <button class="text-button" id="refresh-club-standings" type="button">بروزرسانی ↻</button>

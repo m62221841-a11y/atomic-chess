@@ -1472,3 +1472,20 @@ body.ag-room-active {
   gap: 8px;
   overflow-wrap: anywhere;
 }
+
+
+/* Fail-safe visibility for the seasonal and clan standings cards. */
+#tournaments > #season-standings-card,
+#clubs > #club-standings-card {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  width: 100%;
+  position: relative;
+  z-index: 2;
+}
+#season-standings-card .season-standings-list,
+#club-standings-card .season-standings-list {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}

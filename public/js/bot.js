@@ -1,4 +1,5 @@
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js";
+import { createBotTurnGuard } from "./bot-turn-guard.mjs";
 
 (() => {
   "use strict";
@@ -26,7 +27,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
   let botHistorySaved = false;
   const activeBotAnimations = new Set();
   let botTimer = null;
-  let botTurnToken = 0;
+  const botTurnGuard = createBotTurnGuard();
 
   const $ = (id) => document.getElementById(id);
 
@@ -556,53 +557,85 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/ches
   }
 
   function cancelPendingBotTurn() {
-    botTurnToken++;
+    botTurnGuard.cancel();
     if (botTimer !== null) window.clearTimeout(botTimer);
     botTimer = null;
     botBusy = false;
   }
 
   function scheduleBotTurn() {
-    cancelPendingBotTurn();
-    const token = botTurnToken;
+    if (!game || game.isGameOver() || game.turn() !== "b") return;
+    const position = game.fen();
+    const ticket = botTurnGuard.schedule(position);
+    if (!ticket) return;
+
     botTimer = window.setTimeout(() => {
       botTimer = null;
-      if (token !== botTurnToken || !game || game.isGameOver() || game.turn() !== "b") return;
-      playBot();
+      if (!game || game.isGameOver() || game.turn() !== "b" ||
+          game.fen() !== ticket.position || !botTurnGuard.begin(ticket)) return;
+      playBot(ticket);
     }, 80);
   }
 
-  function playBot() {
-    if (botBusy || !game || game.isGameOver() || game.turn()!=="b") return;
+  function playBot(ticket) {
+    if (!ticket || botBusy || !game || game.isGameOver() ||
+        game.turn() !== "b" || game.fen() !== ticket.position) {
+      botTurnGuard.fail(ticket);
+      return;
+    }
+
     botBusy = true;
-    const token = ++botTurnToken;
     render();
     botTimer = window.setTimeout(() => {
       botTimer = null;
-      if (token !== botTurnToken || !game || game.isGameOver() || game.turn() !== "b") {
-        if (token === botTurnToken) botBusy = false;
-        return;
-      }
-      const move = chooseBotMove();
-      if (token !== botTurnToken || game.isGameOver() || game.turn() !== "b") {
+      if (!botTurnGuard.isCurrent(ticket) || !game || game.isGameOver() ||
+          game.turn() !== "b" || game.fen() !== ticket.position) {
+        botTurnGuard.fail(ticket);
         botBusy = false;
         return;
       }
-      let movingVisual = null;
-      if (move) {
-        movingVisual = captureBotPiece(move.from);
-        const beforeFen = game.fen();
-        const played = game.move({from:move.from,to:move.to,promotion:move.promotion||"q"});
-        if (played) {
-          const afterFen = game.fen();
-          lastMove = {from:played.from,to:played.to};
-          history.push(played.san);
-          annotateBotMove(beforeFen, afterFen, played, history.length - 1);
+
+      try {
+        const move = chooseBotMove();
+        if (!botTurnGuard.isCurrent(ticket) || !game || game.isGameOver() ||
+            game.turn() !== "b" || game.fen() !== ticket.position) {
+          botTurnGuard.fail(ticket);
+          botBusy = false;
+          return;
         }
+
+        if (!move) {
+          botTurnGuard.complete(ticket);
+          botBusy = false;
+          render();
+          return;
+        }
+
+        const movingVisual = captureBotPiece(move.from);
+        const beforeFen = game.fen();
+        const played = game.move({
+          from: move.from,
+          to: move.to,
+          promotion: move.promotion || "q"
+        });
+        if (!played) throw new Error("Bot selected a move that is no longer legal.");
+
+        const afterFen = game.fen();
+        lastMove = { from: played.from, to: played.to };
+        history.push(played.san);
+        annotateBotMove(beforeFen, afterFen, played, history.length - 1);
+        botTurnGuard.complete(ticket);
+        botBusy = false;
+        render();
+        animateBotPiece(movingVisual, played.to);
+      } catch (error) {
+        botTurnGuard.fail(ticket);
+        botBusy = false;
+        console.error("Atomic Chess bot turn failed:", error);
+        render();
+        const status = $("ac-bot-status");
+        if (status) status.textContent = "حرکت بات انجام نشد. بازی را دوباره شروع کن.";
       }
-      botBusy = false;
-      render();
-      if (move && game.history().length) animateBotPiece(movingVisual, move.to);
     }, 30);
   }
 
