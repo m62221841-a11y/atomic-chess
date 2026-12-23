@@ -1445,3 +1445,30 @@ body.ag-room-active {
   .season-standing-meta { grid-column:2; text-align:start; }
   .season-standings-card,.clan-standings-card { padding:14px; }
 }
+
+
+/* Clearly surface seasonal and clan standings near the top of their sections. */
+.feature-standings-card {
+  display: block;
+  width: 100%;
+  margin: 18px 0 26px;
+  padding: 22px;
+  border: 1px solid rgba(168, 126, 255, .42);
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(132, 83, 230, .13), rgba(32, 24, 55, .92));
+  position: relative;
+  z-index: 1;
+}
+.feature-standings-card .section-heading {
+  align-items: center;
+  margin-bottom: 14px;
+}
+.feature-standings-card h3 {
+  margin: 0 0 5px;
+}
+.feature-standings-card .season-standings-list {
+  min-height: 42px;
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
