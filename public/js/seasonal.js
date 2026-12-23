@@ -111,7 +111,8 @@
     $("competition-prize-description").value = "";
     $("competition-privacy").value = "public";
     $("competition-time-control").value = "3+2";
-    form.requestSubmit();
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+    $("competition-name")?.focus({ preventScroll: true });
   }
 
   function init() {
