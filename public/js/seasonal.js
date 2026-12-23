@@ -7,7 +7,7 @@
   let clubData = null;
 
   async function getJson(url) {
-    const response = await fetch(url, { credentials: "same-origin" });
+    const response = await fetch(url, { credentials: "same-origin", cache: "no-store" });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || "دریافت اطلاعات ناموفق بود.");
     return data;
@@ -116,6 +116,8 @@
 
   function init() {
     $("create-atomic-cup")?.addEventListener("click", prepareAtomicCup);
+    $("refresh-season-standings")?.addEventListener("click", loadSeason);
+    $("refresh-club-standings")?.addEventListener("click", loadClubs);
     loadSeason();
     loadClubs();
     window.addEventListener("atomic:auth-changed", () => {
