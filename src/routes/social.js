@@ -97,8 +97,9 @@ router.get("/friends/chats", requireAuth, async (req, res, next) => {
        LEFT JOIN LATERAL (
          SELECT m.content, m.created_at
          FROM direct_messages m
-         WHERE (m.sender_id = $1 AND m.recipient_id = u.id)
-            OR (m.sender_id = u.id AND m.recipient_id = $1)
+         WHERE ((m.sender_id = $1 AND m.recipient_id = u.id)
+            OR (m.sender_id = u.id AND m.recipient_id = $1))
+           AND m.created_at >= NOW() - INTERVAL '30 days'
          ORDER BY m.id DESC
          LIMIT 1
        ) latest ON TRUE
@@ -136,6 +137,7 @@ router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
            FROM direct_messages m JOIN users u ON u.id = m.sender_id
            WHERE ((m.sender_id = $1 AND m.recipient_id = $2)
                OR (m.sender_id = $2 AND m.recipient_id = $1))
+             AND m.created_at >= NOW() - INTERVAL '30 days'
              AND m.id > $3
            ORDER BY m.id ASC LIMIT 60`,
           [req.user.id, friendId, afterId]
@@ -146,7 +148,8 @@ router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
                     u.username, u.display_name
              FROM direct_messages m JOIN users u ON u.id = m.sender_id
              WHERE (m.sender_id = $1 AND m.recipient_id = $2)
-                OR (m.sender_id = $2 AND m.recipient_id = $1)
+                OR (m.sender_id = $2 AND m.recipient_id = $1))
+               AND m.created_at >= NOW() - INTERVAL '30 days'
              ORDER BY m.id DESC LIMIT 60
            ) recent ORDER BY id ASC`,
           [req.user.id, friendId]
