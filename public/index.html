@@ -107,6 +107,7 @@
       <button class="sidebar-link" type="button" data-section="rooms">♟ <span>اتاق‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="live-games">👁 <span>تماشای زنده</span></button>
       <button class="sidebar-link" type="button" data-section="tournaments">♟ <span>لیگ‌ها</span></button>
+      <button class="sidebar-link" type="button" data-section="news">📰 <span>اخبار</span></button>
       <button class="sidebar-link" type="button" data-section="competitions">🏆 <span>تورنمنت‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="social-friends">👥 <span>دوستان</span></button>
       <button class="sidebar-link" type="button" data-section="clubs">🛡 <span>کلن‌ها</span></button>
@@ -468,6 +469,13 @@
         <div id="competitions-list" class="tournament-grid">در حال دریافت تورنمنت‌ها...</div>
       </section>
 
+      <!-- News -->
+      <section class="content-section" id="news">
+        <div class="section-heading"><div><span class="section-kicker">تازه‌های Atomic Chess</span><h2>اخبار</h2></div><button class="text-button" id="refresh-news-button" type="button">بروزرسانی ↻</button></div>
+        <section class="tournament-create-card hidden" id="news-editor-card"><h3>ثبت خبر جدید</h3><form id="news-create-form" class="tournament-create-form"><div><label for="news-title">عنوان خبر</label><input id="news-title" name="title" maxlength="120" required></div><div><label for="news-body">متن خبر</label><textarea id="news-body" name="body" maxlength="5000" rows="5" required></textarea></div><button class="button button-primary" type="submit">انتشار خبر</button></form></section>
+        <div id="news-list" class="tournament-grid" aria-live="polite">در حال دریافت اخبار...</div>
+      </section>
+
       <!-- Friends and invitations -->
       <section class="content-section" id="social-friends">
         <div class="section-heading">
@@ -482,7 +490,7 @@
           </div>
           <div id="social-player-results" class="tournament-matches"></div>
         </div>
-        <h3>پیام‌ها</h3>
+        <h3>دوستان من</h3>
         <div id="social-friends-list" class="friend-chat-list">برای دیدن دوستان وارد حساب شو.</div>
         <section class="club-chat-panel friend-direct-chat hidden" id="friend-direct-chat" aria-live="polite">
           <div class="section-heading">
