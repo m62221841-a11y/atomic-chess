@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS user_blocks (
   CHECK (blocker_id <> blocked_id)
 );
 CREATE INDEX IF NOT EXISTS user_blocks_blocked_idx ON user_blocks(blocked_id);
+
+-- Older production databases may already have user_reports with
+-- reported_user_id. Keep that column and its data, while adding the
+-- reported_id column expected by the current application.
 CREATE TABLE IF NOT EXISTS user_reports (
   id BIGSERIAL PRIMARY KEY,
   reporter_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -36,6 +40,22 @@ CREATE TABLE IF NOT EXISTS user_reports (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (reporter_id <> reported_id)
 );
+ALTER TABLE user_reports
+  ADD COLUMN IF NOT EXISTS reported_id BIGINT REFERENCES users(id) ON DELETE CASCADE;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'user_reports'
+      AND column_name = 'reported_user_id'
+  ) THEN
+    EXECUTE 'UPDATE user_reports SET reported_id = reported_user_id WHERE reported_id IS NULL';
+  END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS user_reports_review_idx ON user_reports(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS user_reports_pair_idx ON user_reports(reporter_id, reported_id, created_at DESC);
 ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS season_key VARCHAR(16);
