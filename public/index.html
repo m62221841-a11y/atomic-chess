@@ -43,9 +43,9 @@
   <script src="/js/game.js?v=20261223-unified-polish" defer></script>
   <script type="module" src="/js/bot.js?v=20261223-unified-polish"></script>
   <script src="/js/app.js?v=20261223-atomic-v3" defer></script>
-  <script src="/js/tournaments.js?v=20261223-atomic-v3" defer></script>
+  <script src="/js/tournaments.js?v=20261224-dm-v1" defer></script>
   <script src="/js/competitions.js?v=20261223-atomic-v3" defer></script>
-  <script src="/js/social.js?v=20261223-atomic-v3" defer></script>
+  <script src="/js/social.js?v=20261224-dm-v1" defer></script>
   <script src="/js/seasonal.js?v=20261223-atomic-v4" defer></script>
   <script src="/js/account-recovery.js" defer></script>
 </head>
@@ -394,6 +394,11 @@
           </form>
         </div>
 
+        <section class="tournament-create-card" id="tournament-invites-section">
+          <h3>دعوت‌های لیگ</h3>
+          <div id="tournament-invites-inbox" class="tournament-matches" aria-live="polite">برای دیدن دعوت‌ها وارد حساب شو.</div>
+        </section>
+
         <div class="tournament-grid" id="tournaments-list">
           <div class="empty-state"><p>در حال دریافت لیگ‌ها...</p></div>
         </div>
@@ -478,7 +483,19 @@
           <div id="social-player-results" class="tournament-matches"></div>
         </div>
         <h3>دوستان من</h3>
-        <div id="social-friends-list" class="tournament-matches">برای دیدن دوستان وارد حساب شو.</div>
+        <div id="social-friends-list" class="friend-chat-list">برای دیدن دوستان وارد حساب شو.</div>
+        <section class="club-chat-panel friend-direct-chat hidden" id="friend-direct-chat" aria-live="polite">
+          <div class="section-heading">
+            <div><span class="section-kicker">گفت‌وگوی خصوصی</span><h3 id="friend-direct-chat-title">چت دوست</h3></div>
+            <button class="text-button" id="close-friend-direct-chat" type="button">بستن چت</button>
+          </div>
+          <p class="club-chat-status" id="friend-direct-chat-status"></p>
+          <div class="club-chat-messages" id="friend-direct-chat-messages" aria-label="پیام‌های خصوصی"></div>
+          <form class="club-chat-form" id="friend-direct-chat-form">
+            <input id="friend-direct-chat-input" type="text" maxlength="1000" autocomplete="off" required placeholder="پیامت را بنویس...">
+            <button class="button button-primary" id="friend-direct-chat-send" type="submit">ارسال</button>
+          </form>
+        </section>
         <h3>درخواست‌های دوستی</h3>
         <div id="social-friend-requests" class="tournament-matches">برای دیدن درخواست‌ها وارد حساب شو.</div>
         <h3>اعلان‌ها</h3>
