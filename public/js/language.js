@@ -367,7 +367,7 @@ const dict = {
 "رتبه‌بندی کلن‌های عمومی بر اساس میانگین امتیاز اعضا":"Public club rankings by members' average rating",
 "در حال دریافت رتبه‌بندی کلن‌ها...":"Loading club rankings...",
 "بروزرسانی ↻":"Refresh ↻",
-"رقابت کلن‌ها":"Club leaderboard",,
+"رقابت کلن‌ها":"Club leaderboard",
 "شناسه دوست یا پیام معتبر نیست.":"Invalid friend or message ID.",
 "شناسه دوست معتبر نیست.":"Invalid friend ID.",
 "نمی‌توانی برای خودت درخواست بفرستی.":"You cannot send a request to yourself.",
