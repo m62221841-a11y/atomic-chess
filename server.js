@@ -416,6 +416,7 @@ async function startServer() {
     // Expire only personal bot-game PGN history; core match/game records remain intact.
     await runBotHistoryRetentionCleanup();
     await runGameInviteRetentionCleanup();
+    await runSocialRetentionCleanup();
 
     server.listen(PORT, "0.0.0.0", () => {
       console.log(
@@ -451,6 +452,11 @@ async function startServer() {
       void runGameInviteRetentionCleanup();
     }, GAME_INVITE_CLEANUP_INTERVAL_MS);
     gameInviteCleanupTimer.unref();
+
+    socialRetentionCleanupTimer = setInterval(() => {
+      void runSocialRetentionCleanup();
+    }, SOCIAL_RETENTION_CLEANUP_INTERVAL_MS);
+    socialRetentionCleanupTimer.unref();
   } catch (error) {
     console.error("Could not start Atomic Chess:", error);
     process.exit(1);
@@ -467,6 +473,9 @@ let botHistoryCleanupRunning = false;
 const GAME_INVITE_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 let gameInviteCleanupTimer = null;
 let gameInviteCleanupRunning = false;
+const SOCIAL_RETENTION_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+let socialRetentionCleanupTimer = null;
+let socialRetentionCleanupRunning = false;
 
 async function runBotHistoryRetentionCleanup() {
   if (botHistoryCleanupRunning || isShuttingDown) return;
@@ -500,6 +509,22 @@ async function runGameInviteRetentionCleanup() {
   }
 }
 
+async function runSocialRetentionCleanup() {
+  if (socialRetentionCleanupRunning || isShuttingDown) return;
+  socialRetentionCleanupRunning = true;
+  try {
+    const messages = await pool.query("DELETE FROM direct_messages WHERE created_at < NOW() - INTERVAL '30 days'");
+    const news = await pool.query("DELETE FROM news_posts WHERE created_at < NOW() - INTERVAL '30 days'");
+    if (messages.rowCount || news.rowCount) {
+      console.log(`Expired social content removed: ${messages.rowCount || 0} messages, ${news.rowCount || 0} news posts`);
+    }
+  } catch (error) {
+    console.error("Social retention cleanup failed:", error.message);
+  } finally {
+    socialRetentionCleanupRunning = false;
+  }
+}
+
 async function shutdown(signal) {
   if (isShuttingDown) {
     return;
@@ -520,6 +545,10 @@ async function shutdown(signal) {
   if (gameInviteCleanupTimer) {
     clearInterval(gameInviteCleanupTimer);
     gameInviteCleanupTimer = null;
+  }
+  if (socialRetentionCleanupTimer) {
+    clearInterval(socialRetentionCleanupTimer);
+    socialRetentionCleanupTimer = null;
   }
 
   console.log(
