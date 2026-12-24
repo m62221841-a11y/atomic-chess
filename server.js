@@ -16,6 +16,7 @@ const { Server } = require("socket.io");
 
 const { pool } = require("./src/config/database");
 const { purgeExpiredBotGameHistory } = require("./src/services/game-history-retention");
+const { purgeExpiredFriendRequests } = require("./src/services/friend-request-retention");
 
 const authRoutes = require("./src/routes/auth");
 const roomRoutes = require("./src/routes/rooms");
@@ -414,6 +415,7 @@ async function startServer() {
 
     // Expire only personal bot-game PGN history; core match/game records remain intact.
     await runBotHistoryRetentionCleanup();
+    await runFriendRequestRetentionCleanup();
 
     server.listen(PORT, "0.0.0.0", () => {
       console.log(
@@ -444,6 +446,11 @@ async function startServer() {
       void runBotHistoryRetentionCleanup();
     }, BOT_HISTORY_CLEANUP_INTERVAL_MS);
     botHistoryCleanupTimer.unref();
+
+    friendRequestCleanupTimer = setInterval(() => {
+      void runFriendRequestRetentionCleanup();
+    }, FRIEND_REQUEST_CLEANUP_INTERVAL_MS);
+    friendRequestCleanupTimer.unref();
   } catch (error) {
     console.error("Could not start Atomic Chess:", error);
     process.exit(1);
@@ -489,6 +496,11 @@ async function shutdown(signal) {
   if (botHistoryCleanupTimer) {
     clearInterval(botHistoryCleanupTimer);
     botHistoryCleanupTimer = null;
+  }
+
+  if (friendRequestCleanupTimer) {
+    clearInterval(friendRequestCleanupTimer);
+    friendRequestCleanupTimer = null;
   }
 
   console.log(
