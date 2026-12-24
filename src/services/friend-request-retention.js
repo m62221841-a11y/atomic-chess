@@ -1,14 +1,13 @@
 "use strict";
 
-// Remove only unanswered friend requests after one hour. The matching
-// notification is removed in the same SQL statement so neither participant
-// keeps a stale request alert.
+// Remove every friend-request record one hour after creation, regardless of
+// whether it is pending, accepted, or rejected. The actual friendship is stored
+// separately and is never deleted. Matching alerts are removed for both users.
 async function purgeExpiredFriendRequests(database) {
   const result = await database.query(
     `WITH expired AS (
        DELETE FROM friend_requests
-       WHERE status = 'pending'
-         AND created_at <= NOW() - INTERVAL '1 hour'
+       WHERE created_at <= NOW() - INTERVAL '1 hour'
        RETURNING id
      ),
      deleted_notifications AS (
