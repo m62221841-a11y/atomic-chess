@@ -3,7 +3,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const { pool } = require("../config/database");
-const { requireAuth } = require("../middleware/auth");
+const { requireAuth, optionalAuth } = require("../middleware/auth");
 const { purgeExpiredGameInvites } = require("../services/friend-request-retention");
 
 const router = express.Router();
@@ -736,7 +736,7 @@ function isNewsEditor(user) {
   return Boolean(user?.username && allowed.includes(String(user.username).toLowerCase()));
 }
 
-router.get("/news", async (req, res, next) => {
+router.get("/news", optionalAuth, async (req, res, next) => {
   try {
     await pool.query("DELETE FROM news_posts WHERE created_at < NOW() - INTERVAL '30 days'");
     const result = await pool.query(
