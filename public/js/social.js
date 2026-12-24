@@ -60,7 +60,8 @@
 
   async function loadFriendChats() {
     const box = $("social-friends-list");
-    if (!box || !window.AtomicAuth?.isLoggedIn) return;
+    if (!box) return;
+    if (!window.AtomicAuth?.isLoggedIn) { box.textContent = "برای دیدن پیام‌ها وارد حساب شو."; return; }
     try {
       const data = await request("/friends/chats");
       const friends = data.friends || [];
@@ -201,8 +202,6 @@
       state.friends = data.requests || [];
       const incoming = state.friends.filter(x => x.direction === "incoming" && x.status === "pending");
       const outgoing = state.friends.filter(x => x.direction === "outgoing" && x.status === "pending");
-      const accepted = state.friends.filter(x => x.status === "accepted");
-
       if (friendsBox) await loadFriendChats();
 
       if (box) {
