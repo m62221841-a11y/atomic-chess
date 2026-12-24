@@ -268,7 +268,7 @@ const dict = {
 "خصوصی":"Private",
 "ساخت کلن":"Create club",
 "درخواست‌های عضویت کلن":"Club membership requests",
-"بروزرسانی ↻":"Refresh ↻",,
+"بروزرسانی ↻":"Refresh ↻",
 "مدیریت اعضا":"Manage members",
 "در حال دریافت اعضای کلن...":"Loading club members...",
 "اعضای کلن":"Club members",
