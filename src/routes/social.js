@@ -3,7 +3,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const { pool } = require("../config/database");
-const { requireAuth } = require("../middleware/auth");
+const { requireAuth, optionalAuth } = require("../middleware/auth");
 const { purgeExpiredGameInvites } = require("../services/friend-request-retention");
 
 const router = express.Router();
@@ -97,8 +97,9 @@ router.get("/friends/chats", requireAuth, async (req, res, next) => {
        LEFT JOIN LATERAL (
          SELECT m.content, m.created_at
          FROM direct_messages m
-         WHERE (m.sender_id = $1 AND m.recipient_id = u.id)
-            OR (m.sender_id = u.id AND m.recipient_id = $1)
+         WHERE ((m.sender_id = $1 AND m.recipient_id = u.id)
+            OR (m.sender_id = u.id AND m.recipient_id = $1))
+           AND m.created_at >= NOW() - INTERVAL '30 days'
          ORDER BY m.id DESC
          LIMIT 1
        ) latest ON TRUE
@@ -136,6 +137,7 @@ router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
            FROM direct_messages m JOIN users u ON u.id = m.sender_id
            WHERE ((m.sender_id = $1 AND m.recipient_id = $2)
                OR (m.sender_id = $2 AND m.recipient_id = $1))
+             AND m.created_at >= NOW() - INTERVAL '30 days'
              AND m.id > $3
            ORDER BY m.id ASC LIMIT 60`,
           [req.user.id, friendId, afterId]
@@ -145,8 +147,9 @@ router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
              SELECT m.id, m.sender_id, m.recipient_id, m.content, m.created_at,
                     u.username, u.display_name
              FROM direct_messages m JOIN users u ON u.id = m.sender_id
-             WHERE (m.sender_id = $1 AND m.recipient_id = $2)
-                OR (m.sender_id = $2 AND m.recipient_id = $1)
+             WHERE ((m.sender_id = $1 AND m.recipient_id = $2)
+                OR (m.sender_id = $2 AND m.recipient_id = $1))
+               AND m.created_at >= NOW() - INTERVAL '30 days'
              ORDER BY m.id DESC LIMIT 60
            ) recent ORDER BY id ASC`,
           [req.user.id, friendId]
@@ -724,6 +727,44 @@ router.post("/players/:username/report", requireAuth, async (req, res, next) => 
   } catch (error) {
     return next(error);
   }
+});
+
+
+function isNewsEditor(user) {
+  const allowed = String(process.env.NEWS_ADMIN_USERNAMES || "")
+    .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+  return Boolean(user?.username && allowed.includes(String(user.username).toLowerCase()));
+}
+
+router.get("/news", optionalAuth, async (req, res, next) => {
+  try {
+    await pool.query("DELETE FROM news_posts WHERE created_at < NOW() - INTERVAL '30 days'");
+    const result = await pool.query(
+      `SELECT n.id, n.title, n.body, n.created_at, u.display_name AS author_name
+       FROM news_posts n JOIN users u ON u.id = n.author_id
+       WHERE n.created_at >= NOW() - INTERVAL '30 days'
+       ORDER BY n.created_at DESC LIMIT 100`
+    );
+    return res.json({ posts: result.rows, canPublish: isNewsEditor(req.user) });
+  } catch (error) { return next(error); }
+});
+
+router.post("/news", requireAuth, async (req, res, next) => {
+  if (!isNewsEditor(req.user)) return res.status(403).json({ error: "اجازه انتشار خبر نداری." });
+  const title = String(req.body?.title || "").trim();
+  const body = String(req.body?.body || "").trim();
+  if (title.length < 3 || title.length > 120 || body.length < 5 || body.length > 5000) {
+    return res.status(400).json({ error: "عنوان یا متن خبر معتبر نیست." });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO news_posts (author_id, title, body)
+       VALUES ($1, $2, $3)
+       RETURNING id, title, body, created_at`,
+      [req.user.id, title, body]
+    );
+    return res.status(201).json({ message: "خبر منتشر شد.", post: result.rows[0] });
+  } catch (error) { return next(error); }
 });
 
 module.exports = router;
