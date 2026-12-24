@@ -2156,6 +2156,35 @@
         background: rgba(255,255,255,.06) !important;
         color: #c5aaff !important;
       }
+      .ag-promotion-backdrop {
+        position:fixed; inset:0; z-index:12000; display:grid; place-items:center;
+        padding:16px; background:rgba(5,11,20,.68); backdrop-filter:blur(3px);
+      }
+      .ag-promotion-dialog {
+        width:min(440px,100%); padding:22px; border-radius:18px;
+        border:1px solid rgba(215,173,72,.4);
+        background:linear-gradient(145deg,#10243d,#071629);
+        box-shadow:0 24px 70px rgba(0,0,0,.5); color:#f5f7fb; text-align:center;
+      }
+      .ag-promotion-dialog h2 { margin:0 0 6px; color:#f4d78e; font-size:19px; }
+      .ag-promotion-dialog p { margin:0 0 16px; color:#a8b5c8; font-size:13px; }
+      .ag-promotion-choices { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
+      .ag-promotion-choice {
+        display:flex; min-width:0; min-height:112px; flex-direction:column;
+        align-items:center; justify-content:center; gap:7px; padding:10px 5px;
+        border:1px solid rgba(215,173,72,.24); border-radius:13px;
+        background:rgba(215,173,72,.07); color:#f5f7fb; font:inherit; font-weight:800;
+      }
+      .ag-promotion-choice:hover, .ag-promotion-choice:focus-visible {
+        outline:2px solid #f4d78e; outline-offset:2px;
+        background:rgba(215,173,72,.17);
+      }
+      .ag-promotion-choice img { width:clamp(38px,12vw,64px); height:clamp(38px,12vw,64px); object-fit:contain; }
+      @media (max-width:380px) {
+        .ag-promotion-dialog { padding:16px 10px; }
+        .ag-promotion-choices { gap:5px; }
+        .ag-promotion-choice { min-height:96px; padding:7px 2px; font-size:12px; }
+      }
 
     `;
 
@@ -2514,6 +2543,82 @@
   }
 
   // =========================================
+  // Pawn promotion chooser (visual, Lichess-inspired)
+  // =========================================
+
+  function choosePromotionPiece(color) {
+    return new Promise(resolve => {
+      const previous = $("ag-promotion-dialog");
+      previous?.remove();
+
+      const backdrop = document.createElement("div");
+      backdrop.id = "ag-promotion-dialog";
+      backdrop.className = "ag-promotion-backdrop";
+
+      const dialog = document.createElement("section");
+      dialog.className = "ag-promotion-dialog";
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.setAttribute("aria-labelledby", "ag-promotion-title");
+
+      const heading = document.createElement("h2");
+      heading.id = "ag-promotion-title";
+      heading.textContent = "سربازت را به کدام مهره ارتقا می‌دهی؟";
+
+      const hint = document.createElement("p");
+      hint.textContent = "یکی از چهار مهره را انتخاب کن.";
+
+      const choicesBox = document.createElement("div");
+      choicesBox.className = "ag-promotion-choices";
+      const choices = [
+        { type: "q", label: "وزیر" },
+        { type: "r", label: "رخ" },
+        { type: "b", label: "فیل" },
+        { type: "n", label: "اسب" }
+      ];
+      let finished = false;
+      const finish = choice => {
+        if (finished) return;
+        finished = true;
+        document.removeEventListener("keydown", onKeyDown);
+        backdrop.remove();
+        resolve(choice);
+      };
+      const onKeyDown = event => {
+        if (event.key === "Escape") finish(null);
+        if (/^[1-4]$/.test(event.key)) finish(choices[Number(event.key) - 1].type);
+      };
+
+      choices.forEach(choice => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ag-promotion-choice";
+        button.setAttribute("aria-label", "ارتقا به " + choice.label);
+
+        const image = document.createElement("img");
+        image.src = PIECE_ASSET_BASE + (PIECES[(color || "w") + choice.type] || "") + ".svg";
+        image.alt = "";
+        image.draggable = false;
+
+        const label = document.createElement("span");
+        label.textContent = choice.label;
+        button.append(image, label);
+        button.addEventListener("click", () => finish(choice.type));
+        choicesBox.append(button);
+      });
+
+      backdrop.addEventListener("click", event => {
+        if (event.target === backdrop) finish(null);
+      });
+      dialog.append(heading, hint, choicesBox);
+      backdrop.append(dialog);
+      document.body.append(backdrop);
+      document.addEventListener("keydown", onKeyDown);
+      choicesBox.querySelector("button")?.focus();
+    });
+  }
+
+  // =========================================
   // Make move
   // =========================================
 
@@ -2525,17 +2630,15 @@
       (to[1] === "8" || to[1] === "1");
 
     if (isPawnPromotion) {
-      promotion = window.prompt(
-        "مهره ارتقا را انتخاب کن: q وزیر، r رخ، b فیل، n اسب",
-        "q"
-      );
+      const promotionColor = move.color === "b" ? "b"
+        : move.color === "w" ? "w"
+          : playerColor === "black" ? "b" : "w";
+      promotion = await choosePromotionPiece(promotionColor);
 
-      if (!promotion) return;
-
-      promotion = promotion.toLowerCase();
-
-      if (!["q", "r", "b", "n"].includes(promotion)) {
-        showError("انتخاب مهره معتبر نیست.");
+      if (!promotion) {
+        selectedSquare = null;
+        legalMoves = [];
+        renderBoard();
         return;
       }
     }
