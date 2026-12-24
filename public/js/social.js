@@ -4,6 +4,9 @@
   const $ = (id) => document.getElementById(id);
   const API = "/api/social";
   const state = { friends: [], chatFriends: [], clubs: [], notifications: [], activeChatId: null, chatTimer: null, lastChatMessageId: 0, directFriendId: null, directChatTimer: null, lastDirectMessageId: 0, directFriend: null };
+  let chatImageLightbox = null;
+  let chatImageLightboxImage = null;
+  let chatImageLastTrigger = null;
 
   async function request(path, options = {}) {
     const response = await fetch(API + path, {
@@ -161,15 +164,76 @@
     }
   }
 
+  function closeChatImageLightbox() {
+    if (!chatImageLightbox || chatImageLightbox.classList.contains("hidden")) return;
+    chatImageLightbox.classList.add("hidden");
+    chatImageLightboxImage?.removeAttribute("src");
+    const trigger = chatImageLastTrigger;
+    chatImageLastTrigger = null;
+    if (trigger?.isConnected) trigger.focus();
+  }
+
+  function ensureChatImageLightbox() {
+    if (chatImageLightbox) return;
+    const overlay = document.createElement("div");
+    overlay.id = "chat-image-lightbox";
+    overlay.className = "chat-image-lightbox hidden";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "پیش‌نمایش تصویر");
+
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "chat-image-lightbox-close";
+    close.textContent = "بستن";
+    close.setAttribute("aria-label", "بستن پیش‌نمایش تصویر");
+
+    const image = document.createElement("img");
+    image.className = "chat-image-lightbox-image";
+    image.alt = "پیش‌نمایش تصویر ارسال‌شده";
+
+    close.addEventListener("click", closeChatImageLightbox);
+    overlay.addEventListener("click", event => {
+      if (event.target === overlay) closeChatImageLightbox();
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") closeChatImageLightbox();
+    });
+
+    overlay.append(close, image);
+    document.body.append(overlay);
+    chatImageLightbox = overlay;
+    chatImageLightboxImage = image;
+  }
+
+  function openChatImage(source, alt, trigger) {
+    ensureChatImageLightbox();
+    chatImageLastTrigger = trigger || document.activeElement;
+    chatImageLightboxImage.src = source;
+    chatImageLightboxImage.alt = alt || "پیش‌نمایش تصویر ارسال‌شده";
+    chatImageLightbox.classList.remove("hidden");
+    chatImageLightbox.querySelector(".chat-image-lightbox-close")?.focus();
+  }
+
   function renderMessageImage(row, message) {
     if (!message.attachment_id) return;
+    const source = API + "/images/" + encodeURIComponent(message.attachment_id);
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "chat-message-image-trigger";
+    trigger.setAttribute("aria-label", "باز کردن تصویر در اندازه بزرگ");
+    trigger.title = "برای بزرگ‌نمایی تصویر بزن";
+
     const image = document.createElement("img");
     image.className = "chat-message-image";
-    image.src = API + "/images/" + encodeURIComponent(message.attachment_id);
+    image.src = source;
     image.alt = "تصویر ارسال‌شده در گفت‌وگو";
     image.loading = "lazy";
     image.decoding = "async";
-    row.append(image);
+    image.draggable = false;
+    trigger.append(image);
+    trigger.addEventListener("click", () => openChatImage(source, image.alt, trigger));
+    row.append(trigger);
   }
 
   function appendDirectMessage(message) {
@@ -227,6 +291,7 @@
     messages.replaceChildren();
     if (status) status.textContent = "در حال دریافت پیام‌ها...";
     panel.classList.remove("hidden");
+    document.body.classList.add("ac-focused-chat");
     try {
       const data = await request("/friends/" + state.directFriendId + "/messages");
       (data.messages || []).forEach(appendDirectMessage);
@@ -246,6 +311,7 @@
     state.directFriendId = null;
     state.directFriend = null;
     $("friend-direct-chat")?.classList.add("hidden");
+    document.body.classList.remove("ac-focused-chat");
   }
 
   async function sendDirectMessage(event) {
@@ -549,6 +615,7 @@
     messages.replaceChildren();
     if (status) status.textContent = "در حال دریافت پیام‌ها...";
     panel.classList.remove("hidden");
+    document.body.classList.add("ac-focused-chat");
     try {
       const data = await request("/clubs/" + club.id + "/messages");
       (data.messages || []).forEach(appendClubMessage);
@@ -566,6 +633,7 @@
     state.chatTimer = null;
     state.activeChatId = null;
     $("club-chat-panel")?.classList.add("hidden");
+    document.body.classList.remove("ac-focused-chat");
   }
 
   async function sendClubMessage(event) {
@@ -659,6 +727,14 @@
     $("social-player-search-button")?.addEventListener("click", searchPlayers);
     document.querySelectorAll("[data-chat-tab]").forEach(item =>
       item.addEventListener("click", () => setChatTab(item.dataset.chatTab)));
+    document.querySelectorAll('#app-sidebar [data-section]').forEach(item => {
+      item.addEventListener("click", () => {
+        if (item.dataset.section !== "chats") {
+          closeDirectChat();
+          closeClubChat();
+        }
+      });
+    });
     $("chat-add-friend-button")?.addEventListener("click", () => {
       if (!requireLogin()) return;
       const picker = $("chat-friend-picker");
