@@ -17,6 +17,7 @@ const { Server } = require("socket.io");
 const { pool } = require("./src/config/database");
 const { purgeExpiredBotGameHistory } = require("./src/services/game-history-retention");
 const { purgeExpiredGameInvites } = require("./src/services/friend-request-retention");
+const { purgeExpiredSocialContent } = require("./src/services/social-retention");
 
 const authRoutes = require("./src/routes/auth");
 const roomRoutes = require("./src/routes/rooms");
@@ -513,10 +514,12 @@ async function runSocialRetentionCleanup() {
   if (socialRetentionCleanupRunning || isShuttingDown) return;
   socialRetentionCleanupRunning = true;
   try {
-    const messages = await pool.query("DELETE FROM direct_messages WHERE created_at < NOW() - INTERVAL '30 days'");
-    const news = await pool.query("DELETE FROM news_posts WHERE created_at < NOW() - INTERVAL '30 days'");
-    if (messages.rowCount || news.rowCount) {
-      console.log(`Expired social content removed: ${messages.rowCount || 0} messages, ${news.rowCount || 0} news posts`);
+    const deleted = await purgeExpiredSocialContent(pool);
+    const total = deleted.directMessages + deleted.clubMessages + deleted.chatImages + deleted.newsPosts;
+    if (total > 0) {
+      console.log(
+        `Expired social content removed: ${deleted.directMessages} private messages, ${deleted.clubMessages} club messages, ${deleted.chatImages} chat images, ${deleted.newsPosts} news posts`
+      );
     }
   } catch (error) {
     console.error("Social retention cleanup failed:", error.message);
