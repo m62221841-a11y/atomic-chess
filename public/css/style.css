@@ -1672,3 +1672,24 @@ body.ag-room-active {
   #chats .chat-contact-row { align-items:flex-start; flex-direction:column; }
   #chats .chat-plus-button { position:sticky; }
 }
+
+/* Chat image attachments */
+#chats .chat-message-image {
+  display: block;
+  width: auto;
+  max-width: min(100%, 360px);
+  max-height: 320px;
+  margin-top: 9px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  object-fit: contain;
+  background: rgba(0,0,0,.16);
+}
+#chats .club-chat-form { flex-wrap: wrap; }
+#chats .club-chat-form .chat-image-input { display: none; }
+#chats .club-chat-form button { flex: 0 0 auto; }
+@media (max-width: 650px) {
+  #chats .club-chat-form { gap: 7px; }
+  #chats .club-chat-form > input[type="text"] { min-width: 100%; }
+  #chats .club-chat-form button { flex: 1 1 auto; }
+}
