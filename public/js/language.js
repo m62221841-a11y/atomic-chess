@@ -369,6 +369,17 @@ const dict = {
 "بروزرسانی ↻":"Refresh ↻",
 "رقابت کلن‌ها":"Club leaderboard",
 };
+"شناسه دوست یا پیام معتبر نیست.":"Invalid friend or message ID.",
+"شناسه دوست معتبر نیست.":"Invalid friend ID.",
+"نمی‌توانی برای خودت درخواست بفرستی.":"You cannot send a request to yourself.",
+"برای این بازیکن قبلاً درخواست ثبت شده یا دوستی وجود دارد.":"A request already exists for this player, or you are already friends.",
+"درخواست دوستی پذیرفته شد":"Friend request accepted",
+"درخواست دوستی رد شد":"Friend request declined",
+"شناسه عضو یا کلن معتبر نیست.":"Invalid member or club ID.",
+" برایت درخواست دوستی فرستاد.":" sent you a friend request.",
+" درخواست دوستی‌ات را پذیرفت.":" accepted your friend request.",
+" درخواست دوستی‌ات را رد کرد.":" declined your friend request.",
+" درخواست عضویت در کلن «":" requested to join the club “",
 const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]));
 const textOriginal = new WeakMap(), attrOriginal = new WeakMap();
 const attrs = ["placeholder","aria-label","title"];
