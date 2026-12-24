@@ -491,6 +491,9 @@
       closeDirectChat(); loadFriendRequests(); loadClubs(); loadNotifications();
     });
     loadFriendRequests(); loadClubs(); loadNotifications();
+    window.setInterval(() => {
+      if (document.visibilityState === "visible" && window.AtomicAuth?.isLoggedIn) loadFriendChats();
+    }, 8000);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
