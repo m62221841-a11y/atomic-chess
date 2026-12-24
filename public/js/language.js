@@ -88,7 +88,7 @@ const dict = {
 "دریافت جدول فصل ناموفق بود.":"Could not load seasonal standings.",
 "دریافت رتبه‌بندی کلن‌ها ناموفق بود.":"Could not load club standings.",
 "این بازیکن پیدا نشد.":"Player not found.",
-"برای این تورنمنت از مسیر ثبت‌نام آزمایشی استفاده کن.":"Use the demo registration flow for this competition."
+"برای این تورنمنت از مسیر ثبت‌نام آزمایشی استفاده کن.":"Use the demo registration flow for this competition.",
 "ارسال دعوت ناموفق بود.":"Could not send the invitation.",
 " ارسال شد.":" sent.",
 "هنوز دوستی نداری.":"You don't have any friends yet.",
