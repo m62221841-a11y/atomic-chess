@@ -3,7 +3,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const API = "/api/social";
-  const state = { friends: [], clubs: [], notifications: [], activeChatId: null, chatTimer: null, lastChatMessageId: 0, directFriendId: null, directChatTimer: null, lastDirectMessageId: 0, directFriend: null };
+  const state = { friends: [], chatFriends: [], clubs: [], notifications: [], activeChatId: null, chatTimer: null, lastChatMessageId: 0, directFriendId: null, directChatTimer: null, lastDirectMessageId: 0, directFriend: null };
 
   async function request(path, options = {}) {
     const response = await fetch(API + path, {
@@ -58,6 +58,66 @@
     window.dispatchEvent(new CustomEvent("atomic:open-profile", { detail: { username } }));
   }
 
+  function renderFriendsPageList(friends) {
+    const box = $("social-friends-list");
+    if (!box) return;
+    box.replaceChildren();
+    if (!friends.length) { box.textContent = "هنوز دوستی نداری."; return; }
+    friends.forEach(friend => {
+      const row = document.createElement("article");
+      row.className = "friend-chat-row";
+      row.append(button(friend.display_name || friend.username,
+        () => openFriendProfile(friend.username), "friend-chat-name-button"));
+      box.append(row);
+    });
+  }
+
+  function renderChatFriendLists(friends) {
+    const box = $("chat-friends-list");
+    const picker = $("chat-friend-picker-list");
+    [box, picker].forEach((target, index) => {
+      if (!target) return;
+      target.replaceChildren();
+      if (!friends.length) {
+        target.textContent = index === 0 ? "هنوز دوستی نداری. از بخش دوستان، دوست جدید اضافه کن." : "دوستی برای شروع گفت‌وگو وجود ندارد.";
+        return;
+      }
+      friends.forEach(friend => {
+        const row = document.createElement("article");
+        row.className = "chat-contact-row";
+        const name = button(friend.display_name || friend.username,
+          () => openDirectChat(friend), "chat-contact-name");
+        row.append(name);
+        if (index === 0) {
+          const recent = document.createElement("span");
+          recent.className = "chat-contact-preview";
+          recent.textContent = friend.last_message || "برای شروع گفت‌وگو انتخاب کن";
+          row.append(recent);
+        }
+        target.append(row);
+      });
+    });
+  }
+
+  function setChatTab(tab) {
+    const friends = $("chat-friends-view");
+    const clans = $("chat-clans-view");
+    if (!friends || !clans) return;
+    const showFriends = tab !== "clans";
+    friends.classList.toggle("hidden", !showFriends);
+    clans.classList.toggle("hidden", showFriends);
+    document.querySelectorAll("[data-chat-tab]").forEach(item => {
+      const active = item.dataset.chatTab === (showFriends ? "friends" : "clans");
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-selected", String(active));
+    });
+    if (showFriends) {
+      closeClubChat();
+    } else {
+      closeDirectChat();
+    }
+  }
+
   async function loadFriendChats() {
     const box = $("social-friends-list");
     if (!box) return;
@@ -65,32 +125,9 @@
     try {
       const data = await request("/friends/chats");
       const friends = data.friends || [];
-      box.replaceChildren();
-      if (!friends.length) {
-        box.textContent = "هنوز دوستی نداری؛ بعد از تأیید درخواست دوستی، گفت‌وگو از اینجا در دسترس است.";
-        return;
-      }
-      friends.forEach(friend => {
-        const row = document.createElement("article");
-        row.className = "friend-chat-row";
-        const identity = document.createElement("div");
-        identity.className = "friend-chat-identity";
-        const open = button(
-          friend.display_name || friend.username,
-          () => openFriendProfile(friend.username),
-          "friend-chat-name-button"
-        );
-        open.setAttribute("aria-label", "مشاهده پروفایل " + (friend.display_name || friend.username));
-        identity.append(open);
-        const actions = document.createElement("div");
-        actions.className = "friend-chat-actions";
-        actions.append(
-          button("پیام", () => openDirectChat(friend), "button button-outline"),
-          button("دعوت به بازی", () => inviteFriendToGame(friend.username), "button button-primary")
-        );
-        row.append(identity, actions);
-        box.append(row);
-      });
+      state.chatFriends = friends;
+      renderFriendsPageList(friends);
+      renderChatFriendLists(friends);
     } catch (error) {
       box.textContent = error.message;
     }
@@ -134,6 +171,9 @@
 
   async function openDirectChat(friend) {
     if (!requireLogin()) return;
+    document.querySelector('[data-section="chats"]')?.click();
+    setChatTab("friends");
+    $("chat-friend-picker")?.classList.add("hidden");
     if (state.directChatTimer) clearInterval(state.directChatTimer);
     state.directFriendId = String(friend.friend_id);
     state.directFriend = friend;
@@ -285,6 +325,7 @@
       const mine = mineData.clubs || [];
       const mineIds = new Set(mine.map(x => String(x.id)));
       const all = [...mine, ...state.clubs.filter(x => !mineIds.has(String(x.id)))];
+      renderChatClanList(mine);
       if (!all.length) { box.textContent = "هنوز کلنی ساخته نشده است."; return; }
       all.forEach(club => {
         const row = document.createElement("article");
@@ -304,11 +345,25 @@
             toast(result.message, "success");
           } catch (error) { toast(error.message, "error"); }
         }, "button button-primary"));
-        if (club.role) row.append(button("چت کلن", () => openClubChat(club), "button button-primary"));
         if (["owner", "admin"].includes(club.role)) row.append(button("درخواست‌های عضویت", () => loadClubRequests(club.id)));
         box.append(row);
       });
     } catch (error) { box.textContent = error.message; }
+  }
+
+  function renderChatClanList(clubs) {
+    const box = $("chat-clan-list");
+    if (!box) return;
+    box.replaceChildren();
+    if (!clubs.length) { box.textContent = "عضو هیچ کلنی نیستی."; return; }
+    clubs.forEach(club => {
+      const row = document.createElement("article");
+      row.className = "chat-contact-row";
+      const name = document.createElement("strong");
+      name.textContent = club.name;
+      row.append(name, button("ورود به چت", () => openClubChat(club), "button button-primary"));
+      box.append(row);
+    });
   }
 
   async function loadClubRequests(clubId) {
@@ -392,6 +447,8 @@
 
   async function openClubChat(club) {
     if (!requireLogin()) return;
+    document.querySelector('[data-section="chats"]')?.click();
+    setChatTab("clans");
     if (state.chatTimer) clearInterval(state.chatTimer);
     state.activeChatId = String(club.id);
     state.lastChatMessageId = 0;
@@ -512,6 +569,14 @@
 
   function init() {
     $("social-player-search-button")?.addEventListener("click", searchPlayers);
+    document.querySelectorAll("[data-chat-tab]").forEach(item =>
+      item.addEventListener("click", () => setChatTab(item.dataset.chatTab)));
+    $("chat-add-friend-button")?.addEventListener("click", () => {
+      if (!requireLogin()) return;
+      const picker = $("chat-friend-picker");
+      picker?.classList.toggle("hidden");
+      if (picker && !picker.classList.contains("hidden")) loadFriendChats();
+    });
     $("news-create-form")?.addEventListener("submit", createNews);
     $("refresh-news-button")?.addEventListener("click", loadNews);
     $("social-player-search")?.addEventListener("keydown", e => { if (e.key === "Enter") searchPlayers(); });
@@ -525,7 +590,7 @@
     window.addEventListener("atomic:auth-changed", () => {
       closeDirectChat(); loadFriendRequests(); loadClubs(); loadNotifications();
     });
-    loadFriendRequests(); loadClubs(); loadNotifications(); loadNews();
+    loadFriendRequests(); loadFriendChats(); loadClubs(); loadNotifications(); loadNews();
     window.setInterval(() => {
       if (document.visibilityState === "visible" && window.AtomicAuth?.isLoggedIn) loadFriendChats();
       if (document.visibilityState === "visible") loadNews();
