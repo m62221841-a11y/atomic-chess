@@ -73,7 +73,7 @@
       friends.forEach(friend => {
         const row = document.createElement("article");
         row.className = "friend-chat-row";
-        const open = button("", () => openDirectChat(friend), "friend-chat-open");
+        const open = button("", () => openFriendProfile(friend.username), "friend-chat-open");
         const identity = document.createElement("span");
         identity.className = "friend-chat-name";
         identity.textContent = (friend.display_name || friend.username) + " (@" + friend.username + ")";
@@ -84,7 +84,7 @@
         const actions = document.createElement("div");
         actions.className = "friend-chat-actions";
         actions.append(
-          button("پروفایل", () => openFriendProfile(friend.username)),
+          button("پیام", () => openDirectChat(friend), "button button-outline"),
           button("دعوت به بازی", () => inviteFriendToGame(friend.username), "button button-primary")
         );
         row.append(open, actions);
@@ -477,8 +477,42 @@
     } catch (error) { box.textContent = error.message; }
   }
 
+
+  async function loadNews() {
+    const box = $("news-list");
+    if (!box) return;
+    try {
+      const data = await request("/news");
+      $("news-editor-card")?.classList.toggle("hidden", !data.canPublish);
+      box.replaceChildren();
+      const posts = data.posts || [];
+      if (!posts.length) { box.textContent = "هنوز خبری منتشر نشده است."; return; }
+      posts.forEach(post => {
+        const card = document.createElement("article");
+        card.className = "tournament-create-card news-card";
+        const title = document.createElement("h3"); title.textContent = post.title;
+        const body = document.createElement("p"); body.className = "news-body"; body.textContent = post.body;
+        const meta = document.createElement("p"); meta.className = "tournament-meta";
+        meta.textContent = (post.author_name || "مدیریت") + " · " + new Date(post.created_at).toLocaleDateString("fa-IR") + " · حذف خودکار پس از یک ماه";
+        card.append(title, body, meta); box.append(card);
+      });
+    } catch (error) { box.textContent = error.message; }
+  }
+
+  async function createNews(event) {
+    event.preventDefault();
+    if (!requireLogin()) return;
+    const form = $("news-create-form"); const data = new FormData(form);
+    try {
+      const result = await request("/news", { method: "POST", body: { title: data.get("title"), body: data.get("body") } });
+      form.reset(); toast(result.message || "خبر منتشر شد.", "success"); await loadNews();
+    } catch (error) { toast(error.message, "error"); }
+  }
+
   function init() {
     $("social-player-search-button")?.addEventListener("click", searchPlayers);
+    $("news-create-form")?.addEventListener("submit", createNews);
+    $("refresh-news-button")?.addEventListener("click", loadNews);
     $("social-player-search")?.addEventListener("keydown", e => { if (e.key === "Enter") searchPlayers(); });
     $("create-club-form")?.addEventListener("submit", createClub);
     $("club-chat-form")?.addEventListener("submit", sendClubMessage);
@@ -490,9 +524,10 @@
     window.addEventListener("atomic:auth-changed", () => {
       closeDirectChat(); loadFriendRequests(); loadClubs(); loadNotifications();
     });
-    loadFriendRequests(); loadClubs(); loadNotifications();
+    loadFriendRequests(); loadClubs(); loadNotifications(); loadNews();
     window.setInterval(() => {
       if (document.visibilityState === "visible" && window.AtomicAuth?.isLoggedIn) loadFriendChats();
+      if (document.visibilityState === "visible") loadNews();
     }, 8000);
   }
 
