@@ -518,6 +518,15 @@ const dict = {
 "بردها: ":"Wins: ",
 "جام Atomic":"Atomic Cup",
 "جام حذفی رایگان فصل جاری Atomic Chess.":"Free knockout cup for the current Atomic Chess season.",
+"گروه ":"Group ",
+" · دور ":" · Round ",
+" مسابقه در ":" matches across ",
+" دور ساخته شد.":" rounds were created.",
+" شرکت‌کننده · ":" participants · ",
+" مقابل ":" vs ",
+" (سطح ":" (Level ",
+"زمان بازی ":"Time control ",
+"لیگ آغاز شد؛ ":"League started; ",
 };
 const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]));
 const textOriginal = new WeakMap(), attrOriginal = new WeakMap();
