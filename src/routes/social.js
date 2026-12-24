@@ -122,9 +122,9 @@ router.post("/friends/requests/:id/respond", requireAuth, async (req, res, next)
   if (!id || !["accept", "reject"].includes(action)) {
     return res.status(400).json({ error: "درخواست یا عملیات معتبر نیست." });
   }
-  await purgeExpiredFriendRequests(pool);
   const client = await pool.connect();
   try {
+    await purgeExpiredFriendRequests(pool);
     await client.query("BEGIN");
     const found = await client.query(
       "SELECT * FROM friend_requests WHERE id = $1 AND addressee_id = $2 AND status = 'pending' FOR UPDATE",
