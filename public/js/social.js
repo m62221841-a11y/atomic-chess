@@ -727,6 +727,14 @@
     $("social-player-search-button")?.addEventListener("click", searchPlayers);
     document.querySelectorAll("[data-chat-tab]").forEach(item =>
       item.addEventListener("click", () => setChatTab(item.dataset.chatTab)));
+    document.querySelectorAll('#app-sidebar [data-section]').forEach(item => {
+      item.addEventListener("click", () => {
+        if (item.dataset.section !== "chats") {
+          closeDirectChat();
+          closeClubChat();
+        }
+      });
+    });
     $("chat-add-friend-button")?.addEventListener("click", () => {
       if (!requireLogin()) return;
       const picker = $("chat-friend-picker");
