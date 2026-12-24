@@ -1489,3 +1489,187 @@ body.ag-room-active {
   min-height: 44px;
   overflow-wrap: anywhere;
 }
+
+
+/* Social page layout: keep friend lists full-width and visually consistent. */
+#social-friends {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+#social-friends > .section-heading {
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+#social-friends > .tournament-create-card {
+  width: 100%;
+  margin: 0 0 8px;
+}
+
+#social-friends > h3 {
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 0 2px;
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+#social-friends > .tournament-matches {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+#social-friends > .tournament-matches > * {
+  width: 100%;
+  min-width: 0;
+}
+
+#social-friends #social-player-results {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 12px;
+}
+
+#social-friends .join-room-form {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  margin-top: 12px;
+}
+
+#social-friends .join-room-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#social-friends .join-room-form .button {
+  flex: 0 0 auto;
+  min-width: 110px;
+}
+
+@media (max-width: 650px) {
+  #social-friends {
+    gap: 11px;
+  }
+
+  #social-friends #social-player-results {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #social-friends .join-room-form {
+    flex-direction: column;
+  }
+
+  #social-friends .join-room-form .button {
+    width: 100%;
+  }
+}
+
+
+/* Private friend messenger and full-width friends list. */
+#social-friends .friend-chat-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+
+#social-friends .friend-chat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(148, 101, 255, .09), rgba(255,255,255,.025));
+}
+
+#social-friends .friend-chat-open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: right;
+  cursor: pointer;
+}
+
+#social-friends .friend-chat-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--purple-light);
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#social-friends .friend-chat-preview {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#social-friends .friend-chat-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+#social-friends .friend-chat-actions .button {
+  padding: 8px 11px;
+  font-size: 11px;
+}
+
+.friend-direct-chat {
+  margin-top: 16px;
+}
+
+.friend-direct-chat .club-chat-message {
+  align-self: flex-start;
+  max-width: min(88%, 680px);
+}
+
+.friend-direct-chat .club-chat-message.own-message {
+  align-self: flex-end;
+  background: rgba(148, 101, 255, .16);
+  border-color: rgba(177, 138, 255, .25);
+}
+
+@media (max-width: 650px) {
+  #social-friends .friend-chat-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  #social-friends .friend-chat-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #social-friends .friend-chat-actions .button {
+    width: 100%;
+  }
+
+  .friend-direct-chat .club-chat-form {
+    flex-direction: row;
+  }
+}

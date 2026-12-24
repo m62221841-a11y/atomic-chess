@@ -65,6 +65,125 @@ router.get("/friends/requests", requireAuth, async (req, res, next) => {
   }
 });
 
+// Private conversations are available only between accepted, unblocked friends.
+async function canUseFriendChat(userId, friendId) {
+  const result = await pool.query(
+    `SELECT 1
+     FROM friend_requests fr
+     WHERE fr.status = 'accepted'
+       AND ((fr.requester_id = $1 AND fr.addressee_id = $2)
+         OR (fr.requester_id = $2 AND fr.addressee_id = $1))
+       AND NOT EXISTS (
+         SELECT 1 FROM user_blocks b
+         WHERE (b.blocker_id = $1 AND b.blocked_id = $2)
+            OR (b.blocker_id = $2 AND b.blocked_id = $1)
+       )
+     LIMIT 1`,
+    [userId, friendId]
+  );
+  return Boolean(result.rows[0]);
+}
+
+router.get("/friends/chats", requireAuth, async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT u.id AS friend_id, u.username, u.display_name, u.avatar_url, u.rating,
+              latest.content AS last_message, latest.created_at AS last_message_at
+       FROM friend_requests fr
+       JOIN users u ON u.id = CASE
+         WHEN fr.requester_id = $1 THEN fr.addressee_id
+         ELSE fr.requester_id
+       END
+       LEFT JOIN LATERAL (
+         SELECT m.content, m.created_at
+         FROM direct_messages m
+         WHERE (m.sender_id = $1 AND m.recipient_id = u.id)
+            OR (m.sender_id = u.id AND m.recipient_id = $1)
+         ORDER BY m.id DESC
+         LIMIT 1
+       ) latest ON TRUE
+       WHERE fr.status = 'accepted'
+         AND (fr.requester_id = $1 OR fr.addressee_id = $1)
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
+              OR (b.blocker_id = u.id AND b.blocked_id = $1)
+         )
+       ORDER BY latest.created_at DESC NULLS LAST, u.display_name ASC
+       LIMIT 100`,
+      [req.user.id]
+    );
+    return res.json({ friends: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
+  const friendId = parseId(req.params.id);
+  const afterId = req.query.after ? parseId(req.query.after) : null;
+  if (!friendId || String(friendId) === String(req.user.id) || (req.query.after && !afterId)) {
+    return res.status(400).json({ error: "شناسه دوست یا پیام معتبر نیست." });
+  }
+  try {
+    if (!(await canUseFriendChat(req.user.id, friendId))) {
+      return res.status(403).json({ error: "گفت‌وگو فقط بین دوستان تأییدشده و بدون مسدودسازی فعال است." });
+    }
+    const result = afterId
+      ? await pool.query(
+          `SELECT m.id, m.sender_id, m.recipient_id, m.content, m.created_at,
+                  u.username, u.display_name
+           FROM direct_messages m JOIN users u ON u.id = m.sender_id
+           WHERE ((m.sender_id = $1 AND m.recipient_id = $2)
+               OR (m.sender_id = $2 AND m.recipient_id = $1))
+             AND m.id > $3
+           ORDER BY m.id ASC LIMIT 60`,
+          [req.user.id, friendId, afterId]
+        )
+      : await pool.query(
+          `SELECT * FROM (
+             SELECT m.id, m.sender_id, m.recipient_id, m.content, m.created_at,
+                    u.username, u.display_name
+             FROM direct_messages m JOIN users u ON u.id = m.sender_id
+             WHERE (m.sender_id = $1 AND m.recipient_id = $2)
+                OR (m.sender_id = $2 AND m.recipient_id = $1)
+             ORDER BY m.id DESC LIMIT 60
+           ) recent ORDER BY id ASC`,
+          [req.user.id, friendId]
+        );
+    return res.json({ messages: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/friends/:id/messages", requireAuth, async (req, res, next) => {
+  const friendId = parseId(req.params.id);
+  const content = String(req.body?.content || "").trim();
+  if (!friendId || String(friendId) === String(req.user.id)) {
+    return res.status(400).json({ error: "شناسه دوست معتبر نیست." });
+  }
+  if (!content || content.length > 1000) {
+    return res.status(400).json({ error: "پیام باید بین ۱ تا ۱۰۰۰ نویسه باشد." });
+  }
+  try {
+    if (!(await canUseFriendChat(req.user.id, friendId))) {
+      return res.status(403).json({ error: "فقط می‌توانی به دوست تأییدشده پیام بدهی." });
+    }
+    const result = await pool.query(
+      `INSERT INTO direct_messages (sender_id, recipient_id, content)
+       VALUES ($1, $2, $3)
+       RETURNING id, sender_id, recipient_id, content, created_at`,
+      [req.user.id, friendId, content]
+    );
+    return res.status(201).json({
+      message: { ...result.rows[0], username: req.user.username, display_name: req.user.display_name }
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.post("/friends/requests", requireAuth, async (req, res, next) => {
   const username = String(req.body?.username || "").trim();
   if (!USERNAME_RE.test(username)) {
