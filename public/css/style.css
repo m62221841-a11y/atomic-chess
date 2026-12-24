@@ -1489,3 +1489,85 @@ body.ag-room-active {
   min-height: 44px;
   overflow-wrap: anywhere;
 }
+
+
+/* Social page layout: keep friend lists full-width and visually consistent. */
+#social-friends {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+#social-friends > .section-heading {
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+#social-friends > .tournament-create-card {
+  width: 100%;
+  margin: 0 0 8px;
+}
+
+#social-friends > h3 {
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 0 2px;
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+#social-friends > .tournament-matches {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+#social-friends > .tournament-matches > * {
+  width: 100%;
+  min-width: 0;
+}
+
+#social-friends #social-player-results {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 12px;
+}
+
+#social-friends .join-room-form {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  margin-top: 12px;
+}
+
+#social-friends .join-room-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#social-friends .join-room-form .button {
+  flex: 0 0 auto;
+  min-width: 110px;
+}
+
+@media (max-width: 650px) {
+  #social-friends {
+    gap: 11px;
+  }
+
+  #social-friends #social-player-results {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #social-friends .join-room-form {
+    flex-direction: column;
+  }
+
+  #social-friends .join-room-form .button {
+    width: 100%;
+  }
+}
