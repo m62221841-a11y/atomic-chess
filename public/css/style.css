@@ -1625,3 +1625,50 @@ body.ag-room-active {
     flex-direction: row;
   }
 }
+
+/* Dedicated conversations area: separate friend and clan chat views. */
+#chats .chat-section-tabs {
+  display:flex; gap:10px; padding:6px; margin:0 0 18px;
+  border:1px solid var(--border); border-radius:14px; background:var(--panel);
+}
+#chats .chat-section-tab {
+  flex:1; padding:12px 16px; border:0; border-radius:10px;
+  background:transparent; color:var(--muted); font:inherit; font-weight:700; cursor:pointer;
+}
+#chats .chat-section-tab.active { background:rgba(148,101,255,.2); color:var(--text); }
+#chats .chat-contact-list { display:grid; gap:10px; }
+#chats .chat-contact-row {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:14px 16px; border:1px solid var(--border); border-radius:14px;
+  background:var(--panel);
+}
+#chats .chat-contact-name {
+  padding:0; border:0; background:transparent; color:var(--purple-light);
+  font:inherit; font-weight:800; cursor:pointer; text-align:right;
+}
+#chats .chat-contact-preview { color:var(--muted); font-size:.82rem; }
+#chats .chat-friend-picker {
+  margin-top:14px; padding:16px; border:1px solid var(--border);
+  border-radius:14px; background:var(--panel);
+}
+#chats .chat-friend-picker h3 { margin:0 0 12px; }
+#chats .chat-plus-button {
+  position:sticky; bottom:18px; display:block; margin:18px 0 0 auto;
+  width:54px; height:54px; border:0; border-radius:50%;
+  background:var(--purple, #8652ed); color:#fff; font-size:30px;
+  line-height:1; box-shadow:0 8px 26px rgba(0,0,0,.32); cursor:pointer;
+}
+#chats .friend-direct-chat, #chats #club-chat-panel { margin-top:16px; }
+#social-friends .social-friends-card, #social-friends .social-search-card { margin:14px 0; }
+#social-friends .social-friend-requests-inline { margin-top:18px; padding-top:14px; border-top:1px solid var(--border); }
+#social-friends .social-friend-requests-inline h4 { margin:0 0 10px; }
+#social-friends .friend-chat-list { display:grid; gap:10px; }
+#social-friends .friend-chat-row { display:flex; padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--panel); }
+#social-friends .friend-chat-name-button {
+  padding:0; border:0; background:transparent; color:var(--purple-light);
+  font:inherit; font-weight:800; cursor:pointer;
+}
+@media (max-width:650px) {
+  #chats .chat-contact-row { align-items:flex-start; flex-direction:column; }
+  #chats .chat-plus-button { position:sticky; }
+}
