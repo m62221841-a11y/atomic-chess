@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { purgeExpiredFriendRequests } = require("../src/services/friend-request-retention");
 
-test("purges only pending friend requests older than one hour and their matching alerts", async () => {
+test("purges all friend request statuses older than one hour and their matching alerts", async () => {
   let queryText = "";
   const database = {
     async query(sql) {
@@ -15,8 +15,8 @@ test("purges only pending friend requests older than one hour and their matching
 
   assert.equal(await purgeExpiredFriendRequests(database), 2);
   assert.match(queryText, /DELETE FROM friend_requests/i);
-  assert.match(queryText, /status = 'pending'/i);
   assert.match(queryText, /INTERVAL '1 hour'/i);
+  assert.doesNotMatch(queryText, /status\s*=\s*'pending'/i);
   assert.match(queryText, /DELETE FROM notifications/i);
   assert.match(queryText, /data->>'requestId'/i);
   assert.doesNotMatch(queryText, /DELETE FROM friendships/i);
