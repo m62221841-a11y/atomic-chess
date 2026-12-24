@@ -577,7 +577,14 @@ function translate(value, lang) {
  const entries = Object.entries(table).sort((a, b) => b[0].length - a[0].length);
  for (const [source, target] of entries) {
    if (source.length < 2 || !output.includes(source)) continue;
-   output = output.split(source).join(target);
+   if (/^[\\u0600-\\u06FF]+$/.test(source)) {
+     const escaped = source.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\   if (source.length < 2 || !output.includes(source)) continue;
+   output = output.split(source).join(target);");
+     const wholeWord = new RegExp(`(^|[^\\\\u0600-\\\\u06FF])${escaped}(?=$|[^\\\\u0600-\\\\u06FF])`, "g");
+     output = output.replace(wholeWord, (_match, prefix) => prefix + target);
+   } else {
+     output = output.split(source).join(target);
+   }
  }
  if (lang === "en") {
    const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
