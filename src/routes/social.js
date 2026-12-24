@@ -14,6 +14,99 @@ function parseId(value) {
   return /^\d{1,18}$/.test(id) ? id : null;
 }
 
+const CHAT_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const chatImageBody = express.raw({
+  type: [...CHAT_IMAGE_TYPES],
+  limit: "2mb"
+});
+
+function hasValidImageSignature(buffer, mimeType) {
+  if (!Buffer.isBuffer(buffer)) return false;
+  if (mimeType === "image/jpeg") {
+    return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (mimeType === "image/png") {
+    return buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  }
+  if (mimeType === "image/webp") {
+    return buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" &&
+      buffer.toString("ascii", 8, 12) === "WEBP";
+  }
+  return false;
+}
+
+async function saveChatImage(req, res, next, conversationType) {
+  const imageId = conversationType === "direct"
+    ? parseId(req.params.id)
+    : parseId(req.params.id);
+  const mimeType = String(req.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const buffer = req.body;
+  if (!imageId || !CHAT_IMAGE_TYPES.has(mimeType) ||
+      !hasValidImageSignature(buffer, mimeType) || buffer.length > 2 * 1024 * 1024) {
+    return res.status(400).json({ error: "تصویر معتبر نیست؛ فقط JPG، PNG یا WebP تا ۲ مگابایت مجاز است." });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    let insertImage;
+    let insertMessage;
+    if (conversationType === "direct") {
+      const friendId = imageId;
+      if (String(friendId) === String(req.user.id) ||
+          !(await canUseFriendChat(req.user.id, friendId))) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({ error: "ارسال تصویر فقط بین دوستان تأییدشده و بدون مسدودسازی فعال است." });
+      }
+      insertImage = await client.query(
+        `INSERT INTO chat_images (conversation_type, sender_id, recipient_id, mime_type, image_data)
+         VALUES ('direct', $1, $2, $3, $4) RETURNING id`,
+        [req.user.id, friendId, mimeType, buffer]
+      );
+      insertMessage = await client.query(
+        `INSERT INTO direct_messages (sender_id, recipient_id, content, attachment_id)
+         VALUES ($1, $2, 'تصویر پیوست شد', $3)
+         RETURNING id, sender_id, recipient_id, content, attachment_id, created_at`,
+        [req.user.id, friendId, insertImage.rows[0].id]
+      );
+    } else {
+      const clubId = imageId;
+      const member = await client.query(
+        "SELECT 1 FROM club_members WHERE club_id = $1 AND user_id = $2",
+        [clubId, req.user.id]
+      );
+      if (!member.rows[0]) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({ error: "فقط اعضای کلن می‌توانند تصویر بفرستند." });
+      }
+      insertImage = await client.query(
+        `INSERT INTO chat_images (conversation_type, sender_id, club_id, mime_type, image_data)
+         VALUES ('club', $1, $2, $3, $4) RETURNING id`,
+        [req.user.id, clubId, mimeType, buffer]
+      );
+      insertMessage = await client.query(
+        `INSERT INTO club_messages (club_id, user_id, content, attachment_id)
+         VALUES ($1, $2, 'تصویر پیوست شد', $3)
+         RETURNING id, content, attachment_id, created_at`,
+        [clubId, req.user.id, insertImage.rows[0].id]
+      );
+    }
+    await client.query("COMMIT");
+    const row = insertMessage.rows[0];
+    return res.status(201).json({
+      message: conversationType === "direct"
+        ? { ...row, username: req.user.username, display_name: req.user.display_name }
+        : { ...row, user_id: req.user.id, username: req.user.username, display_name: req.user.display_name }
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(error);
+  } finally {
+    client.release();
+  }
+}
+
+
 async function notify(client, userId, type, title, body, data = {}) {
   await client.query(
     `INSERT INTO notifications (user_id, type, title, body, data)
@@ -132,7 +225,7 @@ router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
     }
     const result = afterId
       ? await pool.query(
-          `SELECT m.id, m.sender_id, m.recipient_id, m.content, m.created_at,
+          `SELECT m.id, m.sender_id, m.recipient_id, m.content, m.attachment_id, m.created_at,
                   u.username, u.display_name
            FROM direct_messages m JOIN users u ON u.id = m.sender_id
            WHERE ((m.sender_id = $1 AND m.recipient_id = $2)
@@ -569,7 +662,7 @@ router.get("/clubs/:id/messages", requireAuth, async (req, res, next) => {
     let result;
     if (afterId) {
       result = await pool.query(
-        `SELECT m.id, m.content, m.created_at, u.id AS user_id,
+        `SELECT m.id, m.content, m.attachment_id, m.created_at, u.id AS user_id,
                 u.username, u.display_name
          FROM club_messages m JOIN users u ON u.id = m.user_id
          WHERE m.club_id = $1 AND m.id > $2
@@ -620,6 +713,52 @@ router.post("/clubs/:id/messages", requireAuth, async (req, res, next) => {
       message: { ...result.rows[0], user_id: req.user.id,
         username: req.user.username, display_name: req.user.display_name }
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/friends/:id/images", requireAuth, chatImageBody, (req, res, next) =>
+  saveChatImage(req, res, next, "direct")
+);
+
+router.post("/clubs/:id/images", requireAuth, chatImageBody, (req, res, next) =>
+  saveChatImage(req, res, next, "club")
+);
+
+// Images are served only after re-checking current conversation access.
+router.get("/images/:id", requireAuth, async (req, res, next) => {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).end();
+  try {
+    const result = await pool.query(
+      "SELECT conversation_type, sender_id, recipient_id, club_id, mime_type, image_data FROM chat_images WHERE id = $1",
+      [id]
+    );
+    const image = result.rows[0];
+    if (!image) return res.status(404).end();
+    let allowed = false;
+    if (image.conversation_type === "direct") {
+      const otherUserId = String(image.sender_id) === String(req.user.id)
+        ? image.recipient_id : image.sender_id;
+      const isParticipant = String(image.sender_id) === String(req.user.id) ||
+        String(image.recipient_id) === String(req.user.id);
+      allowed = isParticipant && await canUseFriendChat(req.user.id, otherUserId);
+    } else {
+      const member = await pool.query(
+        "SELECT 1 FROM club_members WHERE club_id = $1 AND user_id = $2",
+        [image.club_id, req.user.id]
+      );
+      allowed = Boolean(member.rows[0]);
+    }
+    if (!allowed) return res.status(403).end();
+    res.set({
+      "Content-Type": image.mime_type,
+      "Content-Length": String(image.image_data.length),
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff"
+    });
+    return res.send(image.image_data);
   } catch (error) {
     return next(error);
   }
