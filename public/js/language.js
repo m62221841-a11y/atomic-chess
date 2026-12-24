@@ -562,7 +562,19 @@ const dict = {
   "تومان ·":"IRR ·",
   "خطای داخلی سرور":"Internal server error",
   "درخواست از مبدأ غیرمجاز پذیرفته نشد.":"Requests from this origin are not allowed.",
-  "مسیر موردنظر پیدا نشد.":"The requested path was not found."
+  "مسیر موردنظر پیدا نشد.":"The requested path was not found.",
+  "دنبال‌کنندگان:":"Followers:",
+  "دنبال‌شده‌ها:":"Following:",
+  "حرکت":"Move",
+  "نفر":"players",
+  "مسابقه در":"matches in",
+  "دور":"Round",
+  "· سطح":"· Level",
+  "فصل":"Season",
+  "(سطح":"(Level",
+  "تغییر زبان به فارسی":"Switch to Persian",
+  "· کاملاً رایگان":"· Completely free"
+
 };
 const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]));
 const textOriginal = new WeakMap(), attrOriginal = new WeakMap();
