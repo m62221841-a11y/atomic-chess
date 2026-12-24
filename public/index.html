@@ -36,7 +36,7 @@
   <link rel="stylesheet" href="/css/style.css?v=20261224-separated-chats-v1">
 
   <script src="/socket.io/socket.io.js" defer></script>
-  <script src="/js/language.js?v=20261223-atomic-v3" defer></script>
+  <script src="/js/language.js?v=20261224-chat-images-v1" defer></script>
 
   <script type="module" src="/js/move-analysis.js"></script>
   <script src="/js/auth.js?v=20261223-unified-polish" defer></script>
@@ -45,7 +45,7 @@
   <script src="/js/app.js?v=20261223-atomic-v3" defer></script>
   <script src="/js/tournaments.js?v=20261224-dm-v1" defer></script>
   <script src="/js/competitions.js?v=20261223-atomic-v3" defer></script>
-  <script src="/js/social.js?v=20261224-separated-chats-v1" defer></script>
+  <script src="/js/social.js?v=20261224-chat-images-v1" defer></script>
   <script src="/js/seasonal.js?v=20261223-atomic-v4" defer></script>
   <script src="/js/account-recovery.js" defer></script>
 </head>
@@ -532,6 +532,8 @@
             <div class="club-chat-messages" id="friend-direct-chat-messages" aria-label="پیام‌های خصوصی"></div>
             <form class="club-chat-form" id="friend-direct-chat-form">
               <input id="friend-direct-chat-input" type="text" maxlength="1000" autocomplete="off" required placeholder="پیامت را بنویس...">
+              <input id="friend-direct-chat-image" class="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+              <button class="button button-outline" id="friend-direct-chat-image-button" type="button">ارسال تصویر</button>
               <button class="button button-primary" id="friend-direct-chat-send" type="submit">ارسال</button>
             </form>
           </section>
@@ -547,6 +549,8 @@
             <div class="club-chat-messages" id="club-chat-messages" aria-label="پیام‌های کلن"></div>
             <form class="club-chat-form" id="club-chat-form">
               <input id="club-chat-input" type="text" maxlength="1000" autocomplete="off" required placeholder="پیامت را بنویس...">
+              <input id="club-chat-image" class="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+              <button class="button button-outline" id="club-chat-image-button" type="button">ارسال تصویر</button>
               <button class="button button-primary" id="club-chat-send" type="submit">ارسال</button>
             </form>
           </section>
@@ -577,6 +581,7 @@
         </div>
         <h3>درخواست‌های عضویت کلن</h3>
         <div id="club-requests" class="tournament-matches"></div>
+        <section id="club-members" class="tournament-matches" aria-live="polite"></section>
         <div id="clubs-list" class="tournament-grid">در حال دریافت کلن‌ها...</div>
       </section>
 

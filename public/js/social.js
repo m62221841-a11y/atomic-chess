@@ -133,6 +133,45 @@
     }
   }
 
+  async function uploadChatImage(file, kind, conversationId) {
+    if (!file) return;
+    const allowed = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowed.includes(file.type) || file.size > 2 * 1024 * 1024) {
+      toast("فقط تصویر JPG، PNG یا WebP تا ۲ مگابایت مجاز است.", "error");
+      return;
+    }
+    const endpoint = kind === "direct"
+      ? API + "/friends/" + encodeURIComponent(conversationId) + "/images"
+      : API + "/clubs/" + encodeURIComponent(conversationId) + "/images";
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": file.type },
+        body: file
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "ارسال تصویر ناموفق بود.");
+      if (kind === "direct") appendDirectMessage(data.message);
+      else appendClubMessage(data.message);
+      toast("تصویر ارسال شد.", "success");
+      if (kind === "direct") await loadFriendChats();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  function renderMessageImage(row, message) {
+    if (!message.attachment_id) return;
+    const image = document.createElement("img");
+    image.className = "chat-message-image";
+    image.src = API + "/images/" + encodeURIComponent(message.attachment_id);
+    image.alt = "تصویر ارسال‌شده در گفت‌وگو";
+    image.loading = "lazy";
+    image.decoding = "async";
+    row.append(image);
+  }
+
   function appendDirectMessage(message) {
     const box = $("friend-direct-chat-messages");
     if (!box || !message || Number(message.id) <= state.lastDirectMessageId) return;
@@ -151,6 +190,7 @@
     body.textContent = message.content;
     meta.append(author, time);
     row.append(meta, body);
+    renderMessageImage(row, message);
     box.append(row);
     state.lastDirectMessageId = Number(message.id);
     box.scrollTop = box.scrollHeight;
@@ -346,6 +386,7 @@
           } catch (error) { toast(error.message, "error"); }
         }, "button button-primary"));
         if (["owner", "admin"].includes(club.role)) row.append(button("درخواست‌های عضویت", () => loadClubRequests(club.id)));
+        if (["owner", "admin"].includes(club.role)) row.append(button("مدیریت اعضا", () => loadClubMembers(club.id)));
         box.append(row);
       });
     } catch (error) { box.textContent = error.message; }
@@ -382,6 +423,52 @@
         row.append(name,
           button("قبول", () => respondClub(clubId, item.id, "accept"), "button button-primary"),
           button("رد", () => respondClub(clubId, item.id, "reject")));
+        box.append(row);
+      });
+    } catch (error) { box.textContent = error.message; }
+  }
+
+  async function loadClubMembers(clubId) {
+    const box = $("club-members");
+    if (!box) return;
+    box.replaceChildren();
+    box.textContent = "در حال دریافت اعضای کلن...";
+    try {
+      const data = await request("/clubs/" + clubId + "/members");
+      box.replaceChildren();
+      const heading = document.createElement("h3");
+      heading.textContent = "اعضای کلن";
+      box.append(heading);
+      (data.members || []).forEach(member => {
+        const row = document.createElement("article");
+        row.className = "tournament-match";
+        const name = document.createElement("strong");
+        name.textContent = (member.display_name || member.username) + " (@" + member.username + ")";
+        const role = document.createElement("span");
+        role.textContent = member.role === "owner" ? "مالک" : member.role === "admin" ? "مدیر" : "عضو";
+        row.append(name, role);
+        if (data.actorRole === "owner" && member.role !== "owner") {
+          row.append(button(member.role === "admin" ? "برکناری از مدیریت" : "ارتقا به مدیر", async () => {
+            try {
+              const nextRole = member.role === "admin" ? "member" : "admin";
+              const result = await request("/clubs/" + clubId + "/members/" + member.user_id, { method: "PATCH", body: { role: nextRole } });
+              toast(result.message, "success");
+              await loadClubMembers(clubId);
+              await loadClubs();
+            } catch (error) { toast(error.message, "error"); }
+          }));
+        }
+        if (member.role !== "owner" && (data.actorRole === "owner" || member.role === "member") && String(member.user_id) !== String(window.AtomicAuth?.currentUser?.id || "")) {
+          row.append(button("اخراج از کلن", async () => {
+            if (!window.confirm("از اخراج این عضو مطمئنی؟")) return;
+            try {
+              const result = await request("/clubs/" + clubId + "/members/" + member.user_id, { method: "DELETE" });
+              toast(result.message, "success");
+              await loadClubMembers(clubId);
+              await loadClubs();
+            } catch (error) { toast(error.message, "error"); }
+          }));
+        }
         box.append(row);
       });
     } catch (error) { box.textContent = error.message; }
@@ -428,6 +515,7 @@
     body.textContent = message.content;
     meta.append(author, time);
     row.append(meta, body);
+    renderMessageImage(row, message);
     box.append(row);
     state.lastChatMessageId = Number(message.id);
     box.scrollTop = box.scrollHeight;
@@ -583,6 +671,20 @@
     $("create-club-form")?.addEventListener("submit", createClub);
     $("club-chat-form")?.addEventListener("submit", sendClubMessage);
     $("friend-direct-chat-form")?.addEventListener("submit", sendDirectMessage);
+    const directImageInput = $("friend-direct-chat-image");
+    $("friend-direct-chat-image-button")?.addEventListener("click", () => directImageInput?.click());
+    directImageInput?.addEventListener("change", async () => {
+      const file = directImageInput.files?.[0];
+      if (file && state.directFriendId) await uploadChatImage(file, "direct", state.directFriendId);
+      directImageInput.value = "";
+    });
+    const clubImageInput = $("club-chat-image");
+    $("club-chat-image-button")?.addEventListener("click", () => clubImageInput?.click());
+    clubImageInput?.addEventListener("change", async () => {
+      const file = clubImageInput.files?.[0];
+      if (file && state.activeChatId) await uploadChatImage(file, "club", state.activeChatId);
+      clubImageInput.value = "";
+    });
     $("close-friend-direct-chat")?.addEventListener("click", closeDirectChat);
     $("close-club-chat")?.addEventListener("click", closeClubChat);
     $("refresh-clubs-button")?.addEventListener("click", loadClubs);
