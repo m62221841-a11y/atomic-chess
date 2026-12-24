@@ -3,7 +3,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const API = "/api/social";
-  const state = { friends: [], clubs: [], notifications: [], activeChatId: null, chatTimer: null, lastChatMessageId: 0 };
+  const state = { friends: [], clubs: [], notifications: [], activeChatId: null, chatTimer: null, lastChatMessageId: 0, directFriendId: null, directChatTimer: null, lastDirectMessageId: 0, directFriend: null };
 
   async function request(path, options = {}) {
     const response = await fetch(API + path, {
@@ -58,6 +58,138 @@
     window.dispatchEvent(new CustomEvent("atomic:open-profile", { detail: { username } }));
   }
 
+  async function loadFriendChats() {
+    const box = $("social-friends-list");
+    if (!box || !window.AtomicAuth?.isLoggedIn) return;
+    try {
+      const data = await request("/friends/chats");
+      const friends = data.friends || [];
+      box.replaceChildren();
+      if (!friends.length) {
+        box.textContent = "هنوز دوستی نداری؛ بعد از تأیید درخواست دوستی، گفت‌وگو از اینجا در دسترس است.";
+        return;
+      }
+      friends.forEach(friend => {
+        const row = document.createElement("article");
+        row.className = "friend-chat-row";
+        const open = button("", () => openDirectChat(friend), "friend-chat-open");
+        const identity = document.createElement("span");
+        identity.className = "friend-chat-name";
+        identity.textContent = (friend.display_name || friend.username) + " (@" + friend.username + ")";
+        const preview = document.createElement("span");
+        preview.className = "friend-chat-preview";
+        preview.textContent = friend.last_message || "هنوز پیامی ردوبدل نشده؛ شروع گفت‌وگو";
+        open.append(identity, preview);
+        const actions = document.createElement("div");
+        actions.className = "friend-chat-actions";
+        actions.append(
+          button("پروفایل", () => openFriendProfile(friend.username)),
+          button("دعوت به بازی", () => inviteFriendToGame(friend.username), "button button-primary")
+        );
+        row.append(open, actions);
+        box.append(row);
+      });
+    } catch (error) {
+      box.textContent = error.message;
+    }
+  }
+
+  function appendDirectMessage(message) {
+    const box = $("friend-direct-chat-messages");
+    if (!box || !message || Number(message.id) <= state.lastDirectMessageId) return;
+    const row = document.createElement("article");
+    row.className = "club-chat-message" + (String(message.sender_id) === String(window.AtomicAuth?.currentUser?.id) ? " own-message" : "");
+    const meta = document.createElement("div");
+    meta.className = "club-chat-message-meta";
+    const author = document.createElement("strong");
+    author.textContent = String(message.sender_id) === String(window.AtomicAuth?.currentUser?.id)
+      ? "شما" : (message.display_name || message.username || state.directFriend?.display_name || "دوست");
+    const time = document.createElement("time");
+    time.dateTime = message.created_at;
+    const language = localStorage.getItem("atomic-chess-language") === "en" ? "en-US" : "fa-IR";
+    time.textContent = new Date(message.created_at).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
+    const body = document.createElement("p");
+    body.textContent = message.content;
+    meta.append(author, time);
+    row.append(meta, body);
+    box.append(row);
+    state.lastDirectMessageId = Number(message.id);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function refreshDirectChat() {
+    if (!state.directFriendId) return;
+    try {
+      const data = await request("/friends/" + state.directFriendId + "/messages?after=" + state.lastDirectMessageId);
+      (data.messages || []).forEach(appendDirectMessage);
+      if ((data.messages || []).length) await loadFriendChats();
+    } catch (error) {
+      const status = $("friend-direct-chat-status");
+      if (status) status.textContent = error.message;
+      if (error.message.includes("فقط") || error.message.includes("مسدود")) closeDirectChat();
+    }
+  }
+
+  async function openDirectChat(friend) {
+    if (!requireLogin()) return;
+    if (state.directChatTimer) clearInterval(state.directChatTimer);
+    state.directFriendId = String(friend.friend_id);
+    state.directFriend = friend;
+    state.lastDirectMessageId = 0;
+    const panel = $("friend-direct-chat");
+    const title = $("friend-direct-chat-title");
+    const messages = $("friend-direct-chat-messages");
+    const status = $("friend-direct-chat-status");
+    if (!panel || !title || !messages) return;
+    title.textContent = "گفت‌وگو با " + (friend.display_name || friend.username);
+    messages.replaceChildren();
+    if (status) status.textContent = "در حال دریافت پیام‌ها...";
+    panel.classList.remove("hidden");
+    try {
+      const data = await request("/friends/" + state.directFriendId + "/messages");
+      (data.messages || []).forEach(appendDirectMessage);
+      if (status) status.textContent = "این گفت‌وگو فقط بین شما و دوستتان قابل مشاهده است.";
+    } catch (error) {
+      if (status) status.textContent = error.message;
+      return;
+    }
+    state.directChatTimer = setInterval(refreshDirectChat, 3500);
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    $("friend-direct-chat-input")?.focus();
+  }
+
+  function closeDirectChat() {
+    if (state.directChatTimer) clearInterval(state.directChatTimer);
+    state.directChatTimer = null;
+    state.directFriendId = null;
+    state.directFriend = null;
+    $("friend-direct-chat")?.classList.add("hidden");
+  }
+
+  async function sendDirectMessage(event) {
+    event.preventDefault();
+    if (!state.directFriendId) return;
+    const input = $("friend-direct-chat-input");
+    const content = input?.value.trim();
+    if (!content) return;
+    const submit = $("friend-direct-chat-send");
+    if (submit) submit.disabled = true;
+    try {
+      const data = await request("/friends/" + state.directFriendId + "/messages", {
+        method: "POST", body: { content }
+      });
+      input.value = "";
+      appendDirectMessage(data.message);
+      if ($("friend-direct-chat-status")) $("friend-direct-chat-status").textContent = "پیام ارسال شد.";
+      await loadFriendChats();
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      if (submit) submit.disabled = false;
+      input?.focus();
+    }
+  }
+
   async function loadFriendRequests() {
     const box = $("social-friend-requests");
     const friendsBox = $("social-friends-list");
@@ -71,21 +203,7 @@
       const outgoing = state.friends.filter(x => x.direction === "outgoing" && x.status === "pending");
       const accepted = state.friends.filter(x => x.status === "accepted");
 
-      if (friendsBox) {
-        friendsBox.replaceChildren();
-        if (!accepted.length) {
-          friendsBox.textContent = "هنوز دوستی نداری؛ از بخش جست‌وجو بازیکن پیدا کن.";
-        } else {
-          accepted.forEach(item => {
-            const row = document.createElement("article");
-            row.className = "tournament-match";
-            const profile = button((item.display_name || item.username) + " (@" + item.username + ")", () => openFriendProfile(item.username), "button button-outline");
-            profile.setAttribute("aria-label", "مشاهده پروفایل @" + item.username);
-            row.append(profile, button("دعوت به بازی", () => inviteFriendToGame(item.username), "button button-primary"));
-            friendsBox.append(row);
-          });
-        }
-      }
+      if (friendsBox) await loadFriendChats();
 
       if (box) {
         box.replaceChildren();
@@ -328,25 +446,6 @@
     }
   }
 
-  async function loadTournamentInvites(box) {
-    try {
-      const response = await fetch("/api/tournaments/invites/inbox", {credentials:"same-origin"});
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) return;
-      const heading = document.createElement("h4"); heading.textContent = "دعوت‌های لیگ"; box.append(heading);
-      const invites = data.invites || [];
-      if (!invites.length) { const empty=document.createElement("p"); empty.textContent="دعوت لیگ جدیدی نداری."; box.append(empty); return; }
-      invites.forEach((invite) => {
-        const row=document.createElement("article"); row.className="tournament-match";
-        const label=document.createElement("strong"); label.textContent=invite.name;
-        const respond=async(action)=>{
-          try { const r=await fetch("/api/tournaments/invites/"+invite.id+"/respond",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}); const payload=await r.json().catch(()=>({})); if(!r.ok)throw new Error(payload.error||"عملیات ناموفق بود."); toast(payload.message,"success"); await loadNotifications(); }
-          catch(error){toast(error.message,"error");}
-        };
-        row.append(label,button("قبول دعوت",()=>respond("accept"),"button button-primary"),button("رد",()=>respond("reject"))); box.append(row);
-      });
-    } catch (error) { /* Keep other notifications visible when invite loading fails. */ }
-  }
   async function loadNotifications() {
     const box = $("social-notifications");
     if (!box || !window.AtomicAuth?.isLoggedIn) return;
@@ -355,7 +454,7 @@
       state.notifications = data.notifications || [];
       box.replaceChildren();
       const unread = state.notifications.filter(x => !x.read_at);
-      if (!state.notifications.length) { box.textContent = "اعلانی نداری."; await loadTournamentInvites(box); return; }
+      if (!state.notifications.length) { box.textContent = "اعلانی نداری."; return; }
       state.notifications.slice(0, 20).forEach(item => {
         const row = document.createElement("article");
         row.className = "tournament-match";
@@ -370,7 +469,6 @@
         }
         box.append(row);
       });
-      await loadTournamentInvites(box);
       if (unread.length) box.prepend(button("خواندن همه اعلان‌ها", async () => {
         try {
           await request("/notifications/read", { method: "POST", body: {} });
@@ -385,11 +483,13 @@
     $("social-player-search")?.addEventListener("keydown", e => { if (e.key === "Enter") searchPlayers(); });
     $("create-club-form")?.addEventListener("submit", createClub);
     $("club-chat-form")?.addEventListener("submit", sendClubMessage);
+    $("friend-direct-chat-form")?.addEventListener("submit", sendDirectMessage);
+    $("close-friend-direct-chat")?.addEventListener("click", closeDirectChat);
     $("close-club-chat")?.addEventListener("click", closeClubChat);
     $("refresh-clubs-button")?.addEventListener("click", loadClubs);
     $("refresh-friends-button")?.addEventListener("click", loadFriendRequests);
     window.addEventListener("atomic:auth-changed", () => {
-      loadFriendRequests(); loadClubs(); loadNotifications();
+      closeDirectChat(); loadFriendRequests(); loadClubs(); loadNotifications();
     });
     loadFriendRequests(); loadClubs(); loadNotifications();
   }
