@@ -3,7 +3,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const API = "/api/social";
-  const state = { friends: [], chatFriends: [], clubs: [], notifications: [], activeChatId: null, chatTimer: null, lastChatMessageId: 0, directFriendId: null, directChatTimer: null, lastDirectMessageId: 0, directFriend: null };
+  const state = { friends: [], chatFriends: [], clubs: [], notifications: [], activeChatId: null, chatTimer: null, lastChatMessageId: 0, lastChatUpdateAt: 0, directFriendId: null, directChatTimer: null, lastDirectMessageId: 0, lastDirectChatUpdateAt: 0, directFriend: null };
   let chatImageLightbox = null;
   let chatImageLightboxImage = null;
   let chatImageLastTrigger = null;
@@ -236,34 +236,73 @@
     row.append(trigger);
   }
 
+  async function deleteDirectMessage(messageId) {
+    if (!state.directFriendId || !messageId) return;
+    const prompt = window.AtomicLanguage?.t?.("این پیام برای هر دو طرف حذف شود؟") || "این پیام برای هر دو طرف حذف شود؟";
+    if (!window.confirm(prompt)) return;
+    try {
+      const data = await request("/friends/" + state.directFriendId + "/messages/" + messageId, { method: "DELETE" });
+      appendDirectMessage(data.message);
+      toast("پیام حذف شد.", "success");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
   function appendDirectMessage(message) {
     const box = $("friend-direct-chat-messages");
-    if (!box || !message || Number(message.id) <= state.lastDirectMessageId) return;
+    if (!box || !message) return;
+    const messageId = String(message.id);
+    const existing = Array.from(box.children).find(item => item.dataset.messageId === messageId);
+    if (!existing && Number(message.id) <= state.lastDirectMessageId) return;
+
+    const own = String(message.sender_id) === String(window.AtomicAuth?.currentUser?.id);
+    const deleted = Boolean(message.deleted_at);
     const row = document.createElement("article");
-    row.className = "club-chat-message" + (String(message.sender_id) === String(window.AtomicAuth?.currentUser?.id) ? " own-message" : "");
+    row.className = "club-chat-message" + (own ? " own-message" : "");
+    row.dataset.messageId = messageId;
     const meta = document.createElement("div");
     meta.className = "club-chat-message-meta";
     const author = document.createElement("strong");
-    author.textContent = String(message.sender_id) === String(window.AtomicAuth?.currentUser?.id)
+    author.textContent = own
       ? "شما" : (message.display_name || message.username || state.directFriend?.display_name || "دوست");
     const time = document.createElement("time");
     time.dateTime = message.created_at;
     const language = localStorage.getItem("atomic-chess-language") === "en" ? "en-US" : "fa-IR";
     time.textContent = new Date(message.created_at).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
-    const body = document.createElement("p");
-    body.textContent = message.content;
     meta.append(author, time);
-    row.append(meta, body);
-    renderMessageImage(row, message);
-    box.append(row);
-    state.lastDirectMessageId = Number(message.id);
-    box.scrollTop = box.scrollHeight;
+    if (own && !deleted) {
+      meta.append(button("حذف", () => deleteDirectMessage(message.id), "chat-message-delete"));
+    }
+    row.append(meta);
+
+    const body = document.createElement("p");
+    if (deleted) {
+      body.className = "chat-message-deleted";
+      body.textContent = "این پیام حذف شده است.";
+    } else {
+      body.textContent = message.content;
+      row.append(body);
+      renderMessageImage(row, message);
+    }
+    if (deleted) row.append(body);
+
+    if (existing) {
+      existing.replaceWith(row);
+    } else {
+      box.append(row);
+      box.scrollTop = box.scrollHeight;
+    }
+    state.lastDirectMessageId = Math.max(state.lastDirectMessageId, Number(message.id));
   }
 
   async function refreshDirectChat() {
     if (!state.directFriendId) return;
+    const updatedAfter = state.lastDirectChatUpdateAt || Date.now();
+    state.lastDirectChatUpdateAt = Date.now();
     try {
-      const data = await request("/friends/" + state.directFriendId + "/messages?after=" + state.lastDirectMessageId);
+      const query = "?after=" + state.lastDirectMessageId + "&updatedAfter=" + updatedAfter;
+      const data = await request("/friends/" + state.directFriendId + "/messages" + query);
       (data.messages || []).forEach(appendDirectMessage);
       if ((data.messages || []).length) await loadFriendChats();
     } catch (error) {
@@ -282,6 +321,7 @@
     state.directFriendId = String(friend.friend_id);
     state.directFriend = friend;
     state.lastDirectMessageId = 0;
+    state.lastDirectChatUpdateAt = Date.now();
     const panel = $("friend-direct-chat");
     const title = $("friend-direct-chat-title");
     const messages = $("friend-direct-chat-messages");
@@ -310,6 +350,7 @@
     state.directChatTimer = null;
     state.directFriendId = null;
     state.directFriend = null;
+    state.lastDirectChatUpdateAt = 0;
     $("friend-direct-chat")?.classList.add("hidden");
     document.body.classList.remove("ac-focused-chat");
   }
@@ -564,33 +605,71 @@
     } catch (error) { toast(error.message, "error"); }
   }
 
+  async function deleteClubMessage(messageId) {
+    if (!state.activeChatId || !messageId) return;
+    const prompt = window.AtomicLanguage?.t?.("این پیام برای همه اعضای کلن حذف شود؟") || "این پیام برای همه اعضای کلن حذف شود؟";
+    if (!window.confirm(prompt)) return;
+    try {
+      const data = await request("/clubs/" + state.activeChatId + "/messages/" + messageId, { method: "DELETE" });
+      appendClubMessage(data.message);
+      toast("پیام حذف شد.", "success");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
   function appendClubMessage(message) {
     const box = $("club-chat-messages");
-    if (!box || !message || Number(message.id) <= state.lastChatMessageId) return;
+    if (!box || !message) return;
+    const messageId = String(message.id);
+    const existing = Array.from(box.children).find(item => item.dataset.messageId === messageId);
+    if (!existing && Number(message.id) <= state.lastChatMessageId) return;
+
+    const own = String(message.user_id) === String(window.AtomicAuth?.currentUser?.id);
+    const deleted = Boolean(message.deleted_at);
     const row = document.createElement("article");
-    row.className = "club-chat-message";
+    row.className = "club-chat-message" + (own ? " own-message" : "");
+    row.dataset.messageId = messageId;
     const meta = document.createElement("div");
     meta.className = "club-chat-message-meta";
     const author = document.createElement("strong");
-    author.textContent = message.display_name || message.username || "بازیکن";
+    author.textContent = own ? "شما" : (message.display_name || message.username || "بازیکن");
     const time = document.createElement("time");
     time.dateTime = message.created_at;
     const language = localStorage.getItem("atomic-chess-language") === "en" ? "en-US" : "fa-IR";
     time.textContent = new Date(message.created_at).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
-    const body = document.createElement("p");
-    body.textContent = message.content;
     meta.append(author, time);
-    row.append(meta, body);
-    renderMessageImage(row, message);
-    box.append(row);
-    state.lastChatMessageId = Number(message.id);
-    box.scrollTop = box.scrollHeight;
+    if (own && !deleted) {
+      meta.append(button("حذف", () => deleteClubMessage(message.id), "chat-message-delete"));
+    }
+    row.append(meta);
+
+    const body = document.createElement("p");
+    if (deleted) {
+      body.className = "chat-message-deleted";
+      body.textContent = "این پیام حذف شده است.";
+    } else {
+      body.textContent = message.content;
+      row.append(body);
+      renderMessageImage(row, message);
+    }
+    if (deleted) row.append(body);
+
+    if (existing) existing.replaceWith(row);
+    else {
+      box.append(row);
+      box.scrollTop = box.scrollHeight;
+    }
+    state.lastChatMessageId = Math.max(state.lastChatMessageId, Number(message.id));
   }
 
   async function refreshClubChat() {
     if (!state.activeChatId) return;
+    const updatedAfter = state.lastChatUpdateAt || Date.now();
+    state.lastChatUpdateAt = Date.now();
     try {
-      const data = await request("/clubs/" + state.activeChatId + "/messages?after=" + state.lastChatMessageId);
+      const query = "?after=" + state.lastChatMessageId + "&updatedAfter=" + updatedAfter;
+      const data = await request("/clubs/" + state.activeChatId + "/messages" + query);
       (data.messages || []).forEach(appendClubMessage);
     } catch (error) {
       const status = $("club-chat-status");
@@ -606,6 +685,7 @@
     if (state.chatTimer) clearInterval(state.chatTimer);
     state.activeChatId = String(club.id);
     state.lastChatMessageId = 0;
+    state.lastChatUpdateAt = Date.now();
     const panel = $("club-chat-panel");
     const title = $("club-chat-title");
     const messages = $("club-chat-messages");
@@ -632,6 +712,7 @@
     if (state.chatTimer) clearInterval(state.chatTimer);
     state.chatTimer = null;
     state.activeChatId = null;
+    state.lastChatUpdateAt = 0;
     $("club-chat-panel")?.classList.add("hidden");
     document.body.classList.remove("ac-focused-chat");
   }

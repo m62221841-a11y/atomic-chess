@@ -1804,3 +1804,20 @@ body.ac-focused-chat .chat-message-image { max-width:min(100%,220px); max-height
   body.ac-focused-chat #friend-direct-chat:not(.hidden),
   body.ac-focused-chat #club-chat-panel:not(.hidden) { padding:9px; }
 }
+
+/* Chat message retention and sender-controlled deletion. */
+.club-chat-retention-note {
+  flex:0 0 auto; margin:0 0 8px; color:var(--muted); font-size:11px;
+}
+.chat-message-delete {
+  flex:0 0 auto; border:0; border-radius:7px; padding:2px 7px;
+  background:rgba(251,113,133,.1); color:#fda4af; font:inherit;
+  font-size:11px; cursor:pointer;
+}
+.chat-message-delete:hover,
+.chat-message-delete:focus-visible {
+  outline:1px solid rgba(251,113,133,.55); background:rgba(251,113,133,.18);
+}
+.chat-message-deleted {
+  color:var(--muted); font-size:12px; font-style:italic;
+}

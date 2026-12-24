@@ -14,6 +14,14 @@ function parseId(value) {
   return /^\d{1,18}$/.test(id) ? id : null;
 }
 
+function parseUpdatedAfter(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const timestamp = Number(value);
+  return Number.isSafeInteger(timestamp) && timestamp > 0
+    ? new Date(timestamp)
+    : null;
+}
+
 const CHAT_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const chatImageBody = express.raw({
   type: [...CHAT_IMAGE_TYPES],
@@ -216,7 +224,9 @@ router.get("/friends/chats", requireAuth, async (req, res, next) => {
 router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
   const friendId = parseId(req.params.id);
   const afterId = req.query.after ? parseId(req.query.after) : null;
-  if (!friendId || String(friendId) === String(req.user.id) || (req.query.after && !afterId)) {
+  const updatedAfter = parseUpdatedAfter(req.query.updatedAfter);
+  if (!friendId || String(friendId) === String(req.user.id) || (req.query.after && !afterId) ||
+      (req.query.updatedAfter && !updatedAfter)) {
     return res.status(400).json({ error: "شناسه دوست یا پیام معتبر نیست." });
   }
   try {
@@ -225,19 +235,22 @@ router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
     }
     const result = afterId
       ? await pool.query(
-          `SELECT m.id, m.sender_id, m.recipient_id, m.content, m.attachment_id, m.created_at,
+          `SELECT m.id, m.sender_id, m.recipient_id, m.content, m.attachment_id, m.created_at, m.deleted_at,
                   u.username, u.display_name
            FROM direct_messages m JOIN users u ON u.id = m.sender_id
            WHERE ((m.sender_id = $1 AND m.recipient_id = $2)
                OR (m.sender_id = $2 AND m.recipient_id = $1))
              AND m.created_at >= NOW() - INTERVAL '30 days'
-             AND m.id > $3
-           ORDER BY m.id ASC LIMIT 60`,
-          [req.user.id, friendId, afterId]
+             AND (
+               m.id > $3
+               OR ($4::timestamptz IS NOT NULL AND m.deleted_at > $4::timestamptz)
+             )
+           ORDER BY m.id ASC LIMIT 120`,
+          [req.user.id, friendId, afterId, updatedAfter]
         )
       : await pool.query(
           `SELECT * FROM (
-             SELECT m.id, m.sender_id, m.recipient_id, m.content, m.attachment_id, m.created_at,
+             SELECT m.id, m.sender_id, m.recipient_id, m.content, m.attachment_id, m.created_at, m.deleted_at,
                     u.username, u.display_name
              FROM direct_messages m JOIN users u ON u.id = m.sender_id
              WHERE ((m.sender_id = $1 AND m.recipient_id = $2)
@@ -248,6 +261,58 @@ router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
           [req.user.id, friendId]
         );
     return res.json({ messages: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete("/friends/:id/messages/:messageId", requireAuth, async (req, res, next) => {
+  const friendId = parseId(req.params.id);
+  const messageId = parseId(req.params.messageId);
+  if (!friendId || !messageId || String(friendId) === String(req.user.id)) {
+    return res.status(400).json({ error: "شناسه دوست یا پیام معتبر نیست." });
+  }
+  try {
+    if (!(await canUseFriendChat(req.user.id, friendId))) {
+      return res.status(403).json({ error: "گفت‌وگو فقط بین دوستان تأییدشده و بدون مسدودسازی فعال است." });
+    }
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const owned = await client.query(
+        `SELECT attachment_id
+         FROM direct_messages
+         WHERE id = $1 AND sender_id = $2 AND recipient_id = $3 AND deleted_at IS NULL
+         FOR UPDATE`,
+        [messageId, req.user.id, friendId]
+      );
+      if (!owned.rows[0]) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "پیام پیدا نشد یا قبلاً حذف شده است." });
+      }
+      const updated = await client.query(
+        `UPDATE direct_messages
+         SET content = 'پیام حذف شد', attachment_id = NULL, deleted_at = NOW()
+         WHERE id = $1
+         RETURNING id, sender_id, recipient_id, content, attachment_id, created_at, deleted_at`,
+        [messageId]
+      );
+      if (owned.rows[0].attachment_id) {
+        await client.query(
+          "DELETE FROM chat_images WHERE id = $1 AND sender_id = $2",
+          [owned.rows[0].attachment_id, req.user.id]
+        );
+      }
+      await client.query("COMMIT");
+      return res.json({
+        message: { ...updated.rows[0], username: req.user.username, display_name: req.user.display_name }
+      });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   } catch (error) {
     return next(error);
   }
@@ -648,7 +713,8 @@ router.delete("/clubs/:id/members/:userId", requireAuth, async (req, res, next) 
 router.get("/clubs/:id/messages", requireAuth, async (req, res, next) => {
   const clubId = parseId(req.params.id);
   const afterId = req.query.after ? parseId(req.query.after) : null;
-  if (!clubId || (req.query.after && !afterId)) {
+  const updatedAfter = parseUpdatedAfter(req.query.updatedAfter);
+  if (!clubId || (req.query.after && !afterId) || (req.query.updatedAfter && !updatedAfter)) {
     return res.status(400).json({ error: "شناسه کلن یا پیام معتبر نیست." });
   }
   try {
@@ -662,20 +728,26 @@ router.get("/clubs/:id/messages", requireAuth, async (req, res, next) => {
     let result;
     if (afterId) {
       result = await pool.query(
-        `SELECT m.id, m.content, m.attachment_id, m.created_at, u.id AS user_id,
+        `SELECT m.id, m.content, m.attachment_id, m.created_at, m.deleted_at, u.id AS user_id,
                 u.username, u.display_name
          FROM club_messages m JOIN users u ON u.id = m.user_id
-         WHERE m.club_id = $1 AND m.id > $2
-         ORDER BY m.id ASC LIMIT 60`,
-        [clubId, afterId]
+         WHERE m.club_id = $1
+           AND m.created_at >= NOW() - INTERVAL '30 days'
+           AND (
+             m.id > $2
+             OR ($3::timestamptz IS NOT NULL AND m.deleted_at > $3::timestamptz)
+           )
+         ORDER BY m.id ASC LIMIT 120`,
+        [clubId, afterId, updatedAfter]
       );
     } else {
       result = await pool.query(
         `SELECT * FROM (
-           SELECT m.id, m.content, m.attachment_id, m.created_at, u.id AS user_id,
+           SELECT m.id, m.content, m.attachment_id, m.created_at, m.deleted_at, u.id AS user_id,
                   u.username, u.display_name
            FROM club_messages m JOIN users u ON u.id = m.user_id
            WHERE m.club_id = $1
+             AND m.created_at >= NOW() - INTERVAL '30 days'
            ORDER BY m.id DESC LIMIT 60
          ) recent ORDER BY id ASC`,
         [clubId]
@@ -688,6 +760,59 @@ router.get("/clubs/:id/messages", requireAuth, async (req, res, next) => {
 });
 
 // Send a message to the clan chat.
+router.delete("/clubs/:id/messages/:messageId", requireAuth, async (req, res, next) => {
+  const clubId = parseId(req.params.id);
+  const messageId = parseId(req.params.messageId);
+  if (!clubId || !messageId) {
+    return res.status(400).json({ error: "شناسه کلن یا پیام معتبر نیست." });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const member = await client.query(
+      "SELECT 1 FROM club_members WHERE club_id = $1 AND user_id = $2",
+      [clubId, req.user.id]
+    );
+    if (!member.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "فقط اعضای کلن می‌توانند پیام حذف کنند." });
+    }
+    const owned = await client.query(
+      `SELECT attachment_id
+       FROM club_messages
+       WHERE id = $1 AND club_id = $2 AND user_id = $3 AND deleted_at IS NULL
+       FOR UPDATE`,
+      [messageId, clubId, req.user.id]
+    );
+    if (!owned.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "پیام پیدا نشد یا قبلاً حذف شده است." });
+    }
+    const updated = await client.query(
+      `UPDATE club_messages
+       SET content = 'پیام حذف شد', attachment_id = NULL, deleted_at = NOW()
+       WHERE id = $1
+       RETURNING id, content, attachment_id, created_at, deleted_at, user_id`,
+      [messageId]
+    );
+    if (owned.rows[0].attachment_id) {
+      await client.query(
+        "DELETE FROM chat_images WHERE id = $1 AND sender_id = $2",
+        [owned.rows[0].attachment_id, req.user.id]
+      );
+    }
+    await client.query("COMMIT");
+    return res.json({
+      message: { ...updated.rows[0], username: req.user.username, display_name: req.user.display_name }
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
 router.post("/clubs/:id/messages", requireAuth, async (req, res, next) => {
   const clubId = parseId(req.params.id);
   const content = String(req.body?.content || "").trim();
@@ -732,7 +857,7 @@ router.get("/images/:id", requireAuth, async (req, res, next) => {
   if (!id) return res.status(400).end();
   try {
     const result = await pool.query(
-      "SELECT conversation_type, sender_id, recipient_id, club_id, mime_type, image_data FROM chat_images WHERE id = $1",
+      "SELECT conversation_type, sender_id, recipient_id, club_id, mime_type, image_data FROM chat_images WHERE id = $1 AND created_at >= NOW() - INTERVAL '30 days'",
       [id]
     );
     const image = result.rows[0];

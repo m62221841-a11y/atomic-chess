@@ -527,11 +527,77 @@ const dict = {
 " (سطح ":" (Level ",
 "زمان بازی ":"Time control ",
 "لیگ آغاز شد؛ ":"League started; ",
+  "خروج":"Exit",
+  "بازگشت":"Back",
+  "شروع گفت‌وگوی جدید":"Start a new chat",
+  "نوع گفت‌وگو":"Conversation type",
+  "گفت‌وگو با ":"Chat with ",
+  "باز کردن تصویر در اندازه بزرگ":"Open image at full size",
+  "برای بزرگ‌نمایی تصویر بزن":"Click to enlarge",
+  "پیش‌نمایش تصویر":"Image preview",
+  "سربازت را به کدام مهره ارتقا می‌دهی؟":"Which piece would you like to promote your pawn to?",
+  "یکی از چهار مهره را انتخاب کن.":"Choose one of the four pieces.",
+  "وزیر":"Queen",
+  "رخ":"Rook",
+  "فیل":"Bishop",
+  "اسب":"Knight",
+  "ارتقا به":"Promote to",
+  "پیام حذف شد.":"Message deleted.",
+  "این پیام حذف شده است.":"This message has been deleted.",
+  "حذف":"Delete",
+  "این پیام برای هر دو طرف حذف شود؟":"Delete this message for both people?",
+  "این پیام برای همه اعضای کلن حذف شود؟":"Delete this message for all club members?",
+  "پیام پیدا نشد یا قبلاً حذف شده است.":"Message not found or already deleted.",
+  "فقط اعضای کلن می‌توانند پیام حذف کنند.":"Only club members can delete messages.",
+  "پیام‌ها پس از ۳۰ روز خودکار حذف می‌شوند.":"Messages are automatically deleted after 30 days.",
+  "می‌توانی پیام‌های خودت را هم دستی حذف کنی.":"You can also delete your own messages manually.",
+  "شرکت‌کننده ·":"participants ·",
+  "اتاق":"Room",
+  "گروه":"Group",
+  "سازنده:":"Created by:",
+  "اعضا:":"Members:",
+  "سطح:":"Level:",
+  "· دور":"· Round",
+  "تومان · جایزهٔ نمایشی:":"IRR · Demo prize:",
+  "تومان ·":"IRR ·",
+  "خطای داخلی سرور":"Internal server error",
+  "درخواست از مبدأ غیرمجاز پذیرفته نشد.":"Requests from this origin are not allowed.",
+  "مسیر موردنظر پیدا نشد.":"The requested path was not found.",
+  "دنبال‌کنندگان:":"Followers:",
+  "دنبال‌شده‌ها:":"Following:",
+  "حرکت":"Move",
+  "نفر":"players",
+  "مسابقه در":"matches in",
+  "دور":"Round",
+  "· سطح":"· Level",
+  "فصل":"Season",
+  "(سطح":"(Level",
+  "تغییر زبان به فارسی":"Switch to Persian",
+  "· کاملاً رایگان":"· Completely free"
+
 };
 const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]));
 const textOriginal = new WeakMap(), attrOriginal = new WeakMap();
 const attrs = ["placeholder","aria-label","title"];
 const getLang = () => { try { return localStorage.getItem("atomic-chess-language") || "fa"; } catch (_) { return "fa"; } };
+function replaceWholeWord(value, source, target) {
+ let output = "";
+ let cursor = 0;
+ let index = value.indexOf(source, cursor);
+ while (index !== -1) {
+   const before = index > 0 ? value[index - 1] : "";
+   const afterIndex = index + source.length;
+   const after = afterIndex < value.length ? value[afterIndex] : "";
+   const boundaryBefore = !before || !/[\u0600-\u06FF]/.test(before);
+   const boundaryAfter = !after || !/[\u0600-\u06FF]/.test(after);
+   output += value.slice(cursor, index);
+   output += boundaryBefore && boundaryAfter ? target : source;
+   cursor = afterIndex;
+   index = value.indexOf(source, cursor);
+ }
+ return output + value.slice(cursor);
+}
+
 function translate(value, lang) {
  const table = lang === "en" ? dict : reverse;
  const key = value.trim();
@@ -541,7 +607,11 @@ function translate(value, lang) {
  const entries = Object.entries(table).sort((a, b) => b[0].length - a[0].length);
  for (const [source, target] of entries) {
    if (source.length < 2 || !output.includes(source)) continue;
-   output = output.split(source).join(target);
+   if (/^[\u0600-\u06FF]+$/.test(source)) {
+     output = replaceWholeWord(output, source, target);
+   } else {
+     output = output.split(source).join(target);
+   }
  }
  if (lang === "en") {
    const persianDigits = "۰۱۲۳۴۵۶۷۸۹";

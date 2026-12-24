@@ -33,10 +33,10 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/css/style.css?v=20261224-chat-focus-lightbox-v2">
+  <link rel="stylesheet" href="/css/style.css?v=20261226-chat-retention-v1">
 
   <script src="/socket.io/socket.io.js" defer></script>
-  <script src="/js/language.js?v=20261224-chat-images-v1" defer></script>
+  <script src="/js/language.js?v=20261226-english-audit-v1" defer></script>
 
   <script type="module" src="/js/move-analysis.js"></script>
   <script src="/js/auth.js?v=20261223-unified-polish" defer></script>
@@ -45,7 +45,7 @@
   <script src="/js/app.js?v=20261223-atomic-v3" defer></script>
   <script src="/js/tournaments.js?v=20261224-dm-v1" defer></script>
   <script src="/js/competitions.js?v=20261223-atomic-v3" defer></script>
-  <script src="/js/social.js?v=20261224-chat-images-v2" defer></script>
+  <script src="/js/social.js?v=20261226-chat-retention-v1" defer></script>
   <script src="/js/seasonal.js?v=20261223-atomic-v4" defer></script>
   <script src="/js/account-recovery.js" defer></script>
 </head>
@@ -529,6 +529,7 @@
               <button class="text-button" id="close-friend-direct-chat" type="button">خروج</button>
             </div>
             <p class="club-chat-status" id="friend-direct-chat-status"></p>
+            <p class="club-chat-retention-note">پیام‌ها پس از ۳۰ روز خودکار حذف می‌شوند. می‌توانی پیام‌های خودت را هم دستی حذف کنی.</p>
             <div class="club-chat-messages" id="friend-direct-chat-messages" aria-label="پیام‌های خصوصی"></div>
             <form class="club-chat-form" id="friend-direct-chat-form">
               <input id="friend-direct-chat-input" type="text" maxlength="1000" autocomplete="off" required placeholder="پیامت را بنویس...">
@@ -546,6 +547,7 @@
               <button class="text-button" id="close-club-chat" type="button">خروج</button>
             </div>
             <p class="club-chat-status" id="club-chat-status"></p>
+            <p class="club-chat-retention-note">پیام‌ها پس از ۳۰ روز خودکار حذف می‌شوند. می‌توانی پیام‌های خودت را هم دستی حذف کنی.</p>
             <div class="club-chat-messages" id="club-chat-messages" aria-label="پیام‌های کلن"></div>
             <form class="club-chat-form" id="club-chat-form">
               <input id="club-chat-input" type="text" maxlength="1000" autocomplete="off" required placeholder="پیامت را بنویس...">
