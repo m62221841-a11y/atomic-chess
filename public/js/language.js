@@ -268,8 +268,7 @@ const dict = {
 "خصوصی":"Private",
 "ساخت کلن":"Create club",
 "درخواست‌های عضویت کلن":"Club membership requests",
-"بروزرسانی ↻":"Refresh ↻",
-};
+"بروزرسانی ↻":"Refresh ↻",,
 "مدیریت اعضا":"Manage members",
 "در حال دریافت اعضای کلن...":"Loading club members...",
 "اعضای کلن":"Club members",
@@ -369,6 +368,7 @@ const dict = {
 "در حال دریافت رتبه‌بندی کلن‌ها...":"Loading club rankings...",
 "بروزرسانی ↻":"Refresh ↻",
 "رقابت کلن‌ها":"Club leaderboard",
+};
 const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]));
 const textOriginal = new WeakMap(), attrOriginal = new WeakMap();
 const attrs = ["placeholder","aria-label","title"];
