@@ -464,6 +464,9 @@ let clockSweepRunning = false;
 const BOT_HISTORY_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 let botHistoryCleanupTimer = null;
 let botHistoryCleanupRunning = false;
+const GAME_INVITE_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
+let gameInviteCleanupTimer = null;
+let gameInviteCleanupRunning = false;
 
 async function runBotHistoryRetentionCleanup() {
   if (botHistoryCleanupRunning || isShuttingDown) return;
@@ -478,6 +481,22 @@ async function runBotHistoryRetentionCleanup() {
     console.error("Bot-game history retention cleanup failed:", error.message);
   } finally {
     botHistoryCleanupRunning = false;
+  }
+}
+
+async function runGameInviteRetentionCleanup() {
+  if (gameInviteCleanupRunning || isShuttingDown) return;
+  gameInviteCleanupRunning = true;
+  try {
+    const deleted = await purgeExpiredGameInvites(pool);
+    if (deleted > 0) {
+      console.log(`Expired game invitations removed: ${deleted}`);
+    }
+  } catch (error) {
+    // Cleanup must never prevent the chess server from starting or running.
+    console.error("Game-invitation retention cleanup failed:", error.message);
+  } finally {
+    gameInviteCleanupRunning = false;
   }
 }
 
