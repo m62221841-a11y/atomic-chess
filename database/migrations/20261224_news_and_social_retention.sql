@@ -8,6 +8,5 @@ CREATE TABLE IF NOT EXISTS news_posts (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS news_posts_created_idx ON news_posts(created_at DESC);
-CREATE INDEX IF NOT EXISTS direct_messages_created_at_idx ON direct_messages(created_at);
 
 COMMIT;
