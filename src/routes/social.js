@@ -726,4 +726,42 @@ router.post("/players/:username/report", requireAuth, async (req, res, next) => 
   }
 });
 
+
+function isNewsEditor(user) {
+  const allowed = String(process.env.NEWS_ADMIN_USERNAMES || "")
+    .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+  return Boolean(user?.username && allowed.includes(String(user.username).toLowerCase()));
+}
+
+router.get("/news", async (req, res, next) => {
+  try {
+    await pool.query("DELETE FROM news_posts WHERE created_at < NOW() - INTERVAL '30 days'");
+    const result = await pool.query(
+      `SELECT n.id, n.title, n.body, n.created_at, u.display_name AS author_name
+       FROM news_posts n JOIN users u ON u.id = n.author_id
+       WHERE n.created_at >= NOW() - INTERVAL '30 days'
+       ORDER BY n.created_at DESC LIMIT 100`
+    );
+    return res.json({ posts: result.rows, canPublish: isNewsEditor(req.user) });
+  } catch (error) { return next(error); }
+});
+
+router.post("/news", requireAuth, async (req, res, next) => {
+  if (!isNewsEditor(req.user)) return res.status(403).json({ error: "اجازه انتشار خبر نداری." });
+  const title = String(req.body?.title || "").trim();
+  const body = String(req.body?.body || "").trim();
+  if (title.length < 3 || title.length > 120 || body.length < 5 || body.length > 5000) {
+    return res.status(400).json({ error: "عنوان یا متن خبر معتبر نیست." });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO news_posts (author_id, title, body)
+       VALUES ($1, $2, $3)
+       RETURNING id, title, body, created_at`,
+      [req.user.id, title, body]
+    );
+    return res.status(201).json({ message: "خبر منتشر شد.", post: result.rows[0] });
+  } catch (error) { return next(error); }
+});
+
 module.exports = router;
