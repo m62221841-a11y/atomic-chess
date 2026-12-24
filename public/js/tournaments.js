@@ -441,6 +441,58 @@
       await loadTournamentDetails(result.tournamentId);
     } catch(error) { notify(error.message,"error"); }
   }
+  async function loadTournamentInvites() {
+    const box = $("tournament-invites-inbox");
+    if (!box) return;
+    if (!window.AtomicAuth?.isLoggedIn) {
+      box.textContent = "برای دیدن دعوت‌های لیگ وارد حساب شو.";
+      return;
+    }
+    box.textContent = "در حال دریافت دعوت‌های لیگ...";
+    try {
+      const response = await fetch(API + "/invites/inbox", { credentials: "same-origin" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "دریافت دعوت‌ها ناموفق بود.");
+      const invites = data.invites || [];
+      box.replaceChildren();
+      if (!invites.length) {
+        box.textContent = "دعوت لیگ جدیدی نداری.";
+        return;
+      }
+      invites.forEach(invite => {
+        const row = document.createElement("article");
+        row.className = "tournament-match";
+        const label = document.createElement("strong");
+        label.textContent = invite.name;
+        const respond = async action => {
+          try {
+            const result = await fetch(API + "/invites/" + invite.id + "/respond", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action })
+            });
+            const payload = await result.json().catch(() => ({}));
+            if (!result.ok) throw new Error(payload.error || "عملیات ناموفق بود.");
+            notify(payload.message || "دعوت به‌روزرسانی شد.", "success");
+            await loadTournamentInvites();
+            await loadTournaments();
+          } catch (error) {
+            notify(error.message, "error");
+          }
+        };
+        row.append(
+          label,
+          makeButton("قبول دعوت", "button button-primary", () => respond("accept")),
+          makeButton("رد دعوت", "button button-outline", () => respond("reject"))
+        );
+        box.append(row);
+      });
+    } catch (error) {
+      box.textContent = error.message;
+    }
+  }
+
   async function initialize() {
     $("create-tournament-form")?.addEventListener("submit", createTournament);
     $("join-private-tournament-form")?.addEventListener("submit", joinPrivateTournament);
@@ -455,6 +507,7 @@
     window.addEventListener("atomic:auth-changed", async (event) => {
       state.currentUser = event.detail?.user || null;
       await loadTournaments();
+      await loadTournamentInvites();
       if (state.activeTournamentId) {
         await loadTournamentDetails(state.activeTournamentId);
       }
@@ -465,6 +518,7 @@
     }
 
     await loadTournaments();
+    await loadTournamentInvites();
     window.setInterval(() => {
       if (state.activeTournamentId && document.visibilityState === "visible") {
         loadTournamentDetails(state.activeTournamentId, true);
@@ -480,6 +534,7 @@
 
   window.AtomicTournaments = {
     refresh: loadTournaments,
+    refreshInvites: loadTournamentInvites,
     open: loadTournamentDetails
   };
 })();
