@@ -237,7 +237,7 @@ router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
         )
       : await pool.query(
           `SELECT * FROM (
-             SELECT m.id, m.sender_id, m.recipient_id, m.content, m.created_at,
+             SELECT m.id, m.sender_id, m.recipient_id, m.content, m.attachment_id, m.created_at,
                     u.username, u.display_name
              FROM direct_messages m JOIN users u ON u.id = m.sender_id
              WHERE ((m.sender_id = $1 AND m.recipient_id = $2)
@@ -672,7 +672,7 @@ router.get("/clubs/:id/messages", requireAuth, async (req, res, next) => {
     } else {
       result = await pool.query(
         `SELECT * FROM (
-           SELECT m.id, m.content, m.created_at, u.id AS user_id,
+           SELECT m.id, m.content, m.attachment_id, m.created_at, u.id AS user_id,
                   u.username, u.display_name
            FROM club_messages m JOIN users u ON u.id = m.user_id
            WHERE m.club_id = $1
