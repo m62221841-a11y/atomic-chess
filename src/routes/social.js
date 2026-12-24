@@ -147,7 +147,7 @@ router.get("/friends/:id/messages", requireAuth, async (req, res, next) => {
              SELECT m.id, m.sender_id, m.recipient_id, m.content, m.created_at,
                     u.username, u.display_name
              FROM direct_messages m JOIN users u ON u.id = m.sender_id
-             WHERE (m.sender_id = $1 AND m.recipient_id = $2)
+             WHERE ((m.sender_id = $1 AND m.recipient_id = $2)
                 OR (m.sender_id = $2 AND m.recipient_id = $1))
                AND m.created_at >= NOW() - INTERVAL '30 days'
              ORDER BY m.id DESC LIMIT 60
