@@ -568,6 +568,24 @@ const reverse = Object.fromEntries(Object.entries(dict).map(([fa,en])=>[en,fa]))
 const textOriginal = new WeakMap(), attrOriginal = new WeakMap();
 const attrs = ["placeholder","aria-label","title"];
 const getLang = () => { try { return localStorage.getItem("atomic-chess-language") || "fa"; } catch (_) { return "fa"; } };
+function replaceWholeWord(value, source, target) {
+ let output = "";
+ let cursor = 0;
+ let index = value.indexOf(source, cursor);
+ while (index !== -1) {
+   const before = index > 0 ? value[index - 1] : "";
+   const afterIndex = index + source.length;
+   const after = afterIndex < value.length ? value[afterIndex] : "";
+   const boundaryBefore = !before || !/[\u0600-\u06FF]/.test(before);
+   const boundaryAfter = !after || !/[\u0600-\u06FF]/.test(after);
+   output += value.slice(cursor, index);
+   output += boundaryBefore && boundaryAfter ? target : source;
+   cursor = afterIndex;
+   index = value.indexOf(source, cursor);
+ }
+ return output + value.slice(cursor);
+}
+
 function translate(value, lang) {
  const table = lang === "en" ? dict : reverse;
  const key = value.trim();
@@ -577,11 +595,8 @@ function translate(value, lang) {
  const entries = Object.entries(table).sort((a, b) => b[0].length - a[0].length);
  for (const [source, target] of entries) {
    if (source.length < 2 || !output.includes(source)) continue;
-   if (/^[\\u0600-\\u06FF]+$/.test(source)) {
-     const escaped = source.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\   if (source.length < 2 || !output.includes(source)) continue;
-   output = output.split(source).join(target);");
-     const wholeWord = new RegExp(`(^|[^\\\\u0600-\\\\u06FF])${escaped}(?=$|[^\\\\u0600-\\\\u06FF])`, "g");
-     output = output.replace(wholeWord, (_match, prefix) => prefix + target);
+   if (/^[\u0600-\u06FF]+$/.test(source)) {
+     output = replaceWholeWord(output, source, target);
    } else {
      output = output.split(source).join(target);
    }
