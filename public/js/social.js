@@ -418,7 +418,7 @@
             } catch (error) { toast(error.message, "error"); }
           }));
         }
-        if (member.role !== "owner" && String(member.user_id) !== String(window.AtomicAuth?.currentUser?.id || "")) {
+        if (member.role !== "owner" && (data.actorRole === "owner" || member.role === "member") && String(member.user_id) !== String(window.AtomicAuth?.currentUser?.id || "")) {
           row.append(button("اخراج از کلن", async () => {
             if (!window.confirm("از اخراج این عضو مطمئنی؟")) return;
             try {
