@@ -45,7 +45,7 @@
   <script src="/js/app.js?v=20261223-atomic-v3" defer></script>
   <script src="/js/tournaments.js?v=20261224-dm-v1" defer></script>
   <script src="/js/competitions.js?v=20261223-atomic-v3" defer></script>
-  <script src="/js/social.js?v=20261224-friends-name-only-v2" defer></script>
+  <script src="/js/social.js?v=20261224-separated-chats-v1" defer></script>
   <script src="/js/seasonal.js?v=20261223-atomic-v4" defer></script>
   <script src="/js/account-recovery.js" defer></script>
 </head>
@@ -110,6 +110,7 @@
       <button class="sidebar-link" type="button" data-section="news">📰 <span>اخبار</span></button>
       <button class="sidebar-link" type="button" data-section="competitions">🏆 <span>تورنمنت‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="social-friends">👥 <span>دوستان</span></button>
+      <button class="sidebar-link" type="button" data-section="chats">💬 <span>گفت‌وگوها</span></button>
       <button class="sidebar-link" type="button" data-section="clubs">🛡 <span>کلن‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="leaderboard">📊 <span>رتبه‌بندی</span></button>
     </aside>
@@ -476,45 +477,75 @@
         <div id="news-list" class="tournament-grid" aria-live="polite">در حال دریافت اخبار...</div>
       </section>
 
-      <!-- Friends and invitations -->
+      <!-- Friends -->
       <section class="content-section" id="social-friends">
         <div class="section-heading">
-          <div><span class="section-kicker">ارتباط بازیکنان</span><h2>دوستان و دعوت‌ها</h2></div>
+          <div><span class="section-kicker">ارتباط بازیکنان</span><h2>دوستان</h2></div>
           <button class="text-button" id="refresh-friends-button" type="button">بروزرسانی ↻</button>
         </div>
-        <section class="tournament-create-card social-panel-card social-search-card">
-          <h3>دعوت بازیکن با نام کاربری</h3>
-          <div class="join-room-form">
-            <input id="social-player-search" type="text" maxlength="30" placeholder="نام کاربری دوستت" autocomplete="off">
-            <button class="button button-primary" id="social-player-search-button" type="button">جست‌وجو</button>
-          </div>
-          <div id="social-player-results" class="tournament-matches"></div>
-        </section>
         <section class="tournament-create-card social-panel-card social-friends-card">
           <h3>فهرست دوستان</h3>
           <p class="section-note">برای دیدن پروفایل، روی نام بازیکن بزن.</p>
           <div id="social-friends-list" class="friend-chat-list">برای دیدن دوستان وارد حساب شو.</div>
         </section>
-        <section class="club-chat-panel friend-direct-chat hidden" id="friend-direct-chat" aria-live="polite">
-          <div class="section-heading">
-            <div><span class="section-kicker">گفت‌وگوی خصوصی</span><h3 id="friend-direct-chat-title">چت دوست</h3></div>
-            <button class="text-button" id="close-friend-direct-chat" type="button">بستن چت</button>
+        <section class="tournament-create-card social-panel-card social-search-card">
+          <h3>افزودن دوست</h3>
+          <div class="join-room-form">
+            <input id="social-player-search" type="text" maxlength="30" placeholder="نام کاربری بازیکن" autocomplete="off">
+            <button class="button button-primary" id="social-player-search-button" type="button">جست‌وجو</button>
           </div>
-          <p class="club-chat-status" id="friend-direct-chat-status"></p>
-          <div class="club-chat-messages" id="friend-direct-chat-messages" aria-label="پیام‌های خصوصی"></div>
-          <form class="club-chat-form" id="friend-direct-chat-form">
-            <input id="friend-direct-chat-input" type="text" maxlength="1000" autocomplete="off" required placeholder="پیامت را بنویس...">
-            <button class="button button-primary" id="friend-direct-chat-send" type="submit">ارسال</button>
-          </form>
+          <div id="social-player-results" class="tournament-matches"></div>
+          <div class="social-friend-requests-inline">
+            <h4>درخواست‌های دوستی</h4>
+            <div id="social-friend-requests" class="tournament-matches">برای دیدن درخواست‌ها وارد حساب شو.</div>
+          </div>
+          <div id="social-notifications" class="hidden" aria-hidden="true"></div>
         </section>
-        <section class="tournament-create-card social-panel-card social-requests-card">
-          <h3>درخواست‌های دوستی</h3>
-          <div id="social-friend-requests" class="tournament-matches">برای دیدن درخواست‌ها وارد حساب شو.</div>
+      </section>
+
+      <!-- Chats -->
+      <section class="content-section" id="chats">
+        <div class="section-heading">
+          <div><span class="section-kicker">ارتباط مستقیم</span><h2>گفت‌وگوها</h2></div>
+        </div>
+        <div class="chat-section-tabs" role="tablist" aria-label="نوع گفت‌وگو">
+          <button class="chat-section-tab active" type="button" data-chat-tab="friends" role="tab" aria-selected="true">دوستان</button>
+          <button class="chat-section-tab" type="button" data-chat-tab="clans" role="tab" aria-selected="false">کلن</button>
+        </div>
+        <section id="chat-friends-view" class="chat-section-view">
+          <div id="chat-friends-list" class="chat-contact-list">برای دیدن گفت‌وگوها وارد حساب شو.</div>
+          <div id="chat-friend-picker" class="chat-friend-picker hidden">
+            <h3>شروع گفت‌وگوی جدید</h3>
+            <div id="chat-friend-picker-list" class="chat-contact-list"></div>
+          </div>
+          <button id="chat-add-friend-button" class="chat-plus-button" type="button" aria-label="شروع گفت‌وگوی جدید" title="شروع گفت‌وگوی جدید">＋</button>
+          <section class="club-chat-panel friend-direct-chat hidden" id="friend-direct-chat" aria-live="polite">
+            <div class="section-heading">
+              <div><span class="section-kicker">گفت‌وگوی خصوصی</span><h3 id="friend-direct-chat-title">چت دوست</h3></div>
+              <button class="text-button" id="close-friend-direct-chat" type="button">بازگشت</button>
+            </div>
+            <p class="club-chat-status" id="friend-direct-chat-status"></p>
+            <div class="club-chat-messages" id="friend-direct-chat-messages" aria-label="پیام‌های خصوصی"></div>
+            <form class="club-chat-form" id="friend-direct-chat-form">
+              <input id="friend-direct-chat-input" type="text" maxlength="1000" autocomplete="off" required placeholder="پیامت را بنویس...">
+              <button class="button button-primary" id="friend-direct-chat-send" type="submit">ارسال</button>
+            </form>
+          </section>
         </section>
-        <section class="tournament-create-card social-panel-card social-notifications-card">
-          <h3>اعلان‌ها</h3>
-          <p class="section-note">درخواست‌های دوستی و دعوت‌های مسابقه در این قسمت نمایش داده می‌شوند.</p>
-          <div id="social-notifications" class="tournament-matches"></div>
+        <section id="chat-clans-view" class="chat-section-view hidden">
+          <div id="chat-clan-list" class="chat-contact-list">کلن‌های عضو‌شده اینجا نمایش داده می‌شوند.</div>
+          <section class="club-chat-panel hidden" id="club-chat-panel" aria-live="polite">
+            <div class="section-heading">
+              <div><span class="section-kicker">گفت‌وگوی اعضا</span><h3 id="club-chat-title">چت کلن</h3></div>
+              <button class="text-button" id="close-club-chat" type="button">بازگشت</button>
+            </div>
+            <p class="club-chat-status" id="club-chat-status"></p>
+            <div class="club-chat-messages" id="club-chat-messages" aria-label="پیام‌های کلن"></div>
+            <form class="club-chat-form" id="club-chat-form">
+              <input id="club-chat-input" type="text" maxlength="1000" autocomplete="off" required placeholder="پیامت را بنویس...">
+              <button class="button button-primary" id="club-chat-send" type="submit">ارسال</button>
+            </form>
+          </section>
         </section>
       </section>
 
@@ -543,18 +574,6 @@
         <h3>درخواست‌های عضویت کلن</h3>
         <div id="club-requests" class="tournament-matches"></div>
         <div id="clubs-list" class="tournament-grid">در حال دریافت کلن‌ها...</div>
-        <section class="club-chat-panel hidden" id="club-chat-panel" aria-live="polite">
-          <div class="section-heading">
-            <div><span class="section-kicker">گفت‌وگوی اعضا</span><h3 id="club-chat-title">چت کلن</h3></div>
-            <button class="text-button" id="close-club-chat" type="button">بستن چت</button>
-          </div>
-          <p class="club-chat-status" id="club-chat-status"></p>
-          <div class="club-chat-messages" id="club-chat-messages" aria-label="پیام‌های کلن"></div>
-          <form class="club-chat-form" id="club-chat-form">
-            <input id="club-chat-input" type="text" maxlength="1000" autocomplete="off" required placeholder="پیامت را بنویس...">
-            <button class="button button-primary" id="club-chat-send" type="submit">ارسال</button>
-          </form>
-        </section>
       </section>
 
       <!-- Leaderboard -->
