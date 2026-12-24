@@ -76,15 +76,12 @@
         const identity = document.createElement("div");
         identity.className = "friend-chat-identity";
         const open = button(
-          (friend.display_name || friend.username) + " (@" + friend.username + ")",
+          friend.display_name || friend.username,
           () => openFriendProfile(friend.username),
           "friend-chat-name-button"
         );
         open.setAttribute("aria-label", "مشاهده پروفایل " + (friend.display_name || friend.username));
-        const preview = document.createElement("span");
-        preview.className = "friend-chat-preview";
-        preview.textContent = friend.last_message || "هنوز پیامی ردوبدل نشده";
-        identity.append(open, preview);
+        identity.append(open);
         const actions = document.createElement("div");
         actions.className = "friend-chat-actions";
         actions.append(
