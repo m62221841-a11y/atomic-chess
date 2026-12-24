@@ -4,6 +4,7 @@ const express = require("express");
 const crypto = require("crypto");
 const { pool } = require("../config/database");
 const { requireAuth } = require("../middleware/auth");
+const { purgeExpiredFriendRequests } = require("../services/friend-request-retention");
 
 const router = express.Router();
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,30}$/;
@@ -47,6 +48,7 @@ router.get("/players/search", requireAuth, async (req, res, next) => {
 // Friend requests inbox and outgoing requests.
 router.get("/friends/requests", requireAuth, async (req, res, next) => {
   try {
+    await purgeExpiredFriendRequests(pool);
     const result = await pool.query(
       `SELECT fr.id, fr.status, fr.created_at, fr.requester_id, fr.addressee_id,
               u.username, u.display_name, u.avatar_url, u.rating,
@@ -69,6 +71,7 @@ router.post("/friends/requests", requireAuth, async (req, res, next) => {
     return res.status(400).json({ error: "نام کاربری معتبر نیست." });
   }
   try {
+    await purgeExpiredFriendRequests(pool);
     const target = await pool.query(
       "SELECT id, username FROM users WHERE LOWER(username) = LOWER($1) AND is_banned = FALSE LIMIT 1",
       [username]
@@ -119,11 +122,12 @@ router.post("/friends/requests/:id/respond", requireAuth, async (req, res, next)
   if (!id || !["accept", "reject"].includes(action)) {
     return res.status(400).json({ error: "درخواست یا عملیات معتبر نیست." });
   }
+  await purgeExpiredFriendRequests(pool);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const found = await client.query(
-      "SELECT * FROM friend_requests WHERE id = $1 AND addressee_id = $2 FOR UPDATE",
+      "SELECT * FROM friend_requests WHERE id = $1 AND addressee_id = $2 AND status = 'pending' FOR UPDATE",
       [id, req.user.id]
     );
     const request = found.rows[0];
@@ -405,6 +409,7 @@ router.post("/clubs/:id/messages", requireAuth, async (req, res, next) => {
 
 router.get("/notifications", requireAuth, async (req, res, next) => {
   try {
+    await purgeExpiredFriendRequests(pool);
     const result = await pool.query(
       `SELECT id, type, title, body, data, read_at, created_at
        FROM notifications WHERE user_id = $1
