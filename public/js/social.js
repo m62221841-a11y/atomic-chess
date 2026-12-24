@@ -335,7 +335,6 @@
     try {
       const data = await request("/friends/" + state.directFriendId + "/messages");
       (data.messages || []).forEach(appendDirectMessage);
-      state.lastDirectChatUpdateAt = Date.now();
       if (status) status.textContent = "این گفت‌وگو فقط بین شما و دوستتان قابل مشاهده است.";
     } catch (error) {
       if (status) status.textContent = error.message;
@@ -700,7 +699,6 @@
     try {
       const data = await request("/clubs/" + club.id + "/messages");
       (data.messages || []).forEach(appendClubMessage);
-      state.lastChatUpdateAt = Date.now();
       if (status) status.textContent = "پیام‌ها فقط برای اعضای این کلن قابل مشاهده‌اند.";
     } catch (error) {
       if (status) status.textContent = error.message;
