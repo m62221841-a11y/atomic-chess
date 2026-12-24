@@ -346,6 +346,7 @@
           } catch (error) { toast(error.message, "error"); }
         }, "button button-primary"));
         if (["owner", "admin"].includes(club.role)) row.append(button("درخواست‌های عضویت", () => loadClubRequests(club.id)));
+        if (["owner", "admin"].includes(club.role)) row.append(button("مدیریت اعضا", () => loadClubMembers(club.id)));
         box.append(row);
       });
     } catch (error) { box.textContent = error.message; }
@@ -382,6 +383,52 @@
         row.append(name,
           button("قبول", () => respondClub(clubId, item.id, "accept"), "button button-primary"),
           button("رد", () => respondClub(clubId, item.id, "reject")));
+        box.append(row);
+      });
+    } catch (error) { box.textContent = error.message; }
+  }
+
+  async function loadClubMembers(clubId) {
+    const box = $("club-members");
+    if (!box) return;
+    box.replaceChildren();
+    box.textContent = "در حال دریافت اعضای کلن...";
+    try {
+      const data = await request("/clubs/" + clubId + "/members");
+      box.replaceChildren();
+      const heading = document.createElement("h3");
+      heading.textContent = "اعضای کلن";
+      box.append(heading);
+      (data.members || []).forEach(member => {
+        const row = document.createElement("article");
+        row.className = "tournament-match";
+        const name = document.createElement("strong");
+        name.textContent = (member.display_name || member.username) + " (@" + member.username + ")";
+        const role = document.createElement("span");
+        role.textContent = member.role === "owner" ? "مالک" : member.role === "admin" ? "مدیر" : "عضو";
+        row.append(name, role);
+        if (data.actorRole === "owner" && member.role !== "owner") {
+          row.append(button(member.role === "admin" ? "برکناری از مدیریت" : "ارتقا به مدیر", async () => {
+            try {
+              const nextRole = member.role === "admin" ? "member" : "admin";
+              const result = await request("/clubs/" + clubId + "/members/" + member.user_id, { method: "PATCH", body: { role: nextRole } });
+              toast(result.message, "success");
+              await loadClubMembers(clubId);
+              await loadClubs();
+            } catch (error) { toast(error.message, "error"); }
+          }));
+        }
+        if (member.role !== "owner" && String(member.user_id) !== String(window.AtomicAuth?.user?.id || "")) {
+          row.append(button("اخراج از کلن", async () => {
+            if (!window.confirm("از اخراج این عضو مطمئنی؟")) return;
+            try {
+              const result = await request("/clubs/" + clubId + "/members/" + member.user_id, { method: "DELETE" });
+              toast(result.message, "success");
+              await loadClubMembers(clubId);
+              await loadClubs();
+            } catch (error) { toast(error.message, "error"); }
+          }));
+        }
         box.append(row);
       });
     } catch (error) { box.textContent = error.message; }
