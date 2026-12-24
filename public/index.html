@@ -33,7 +33,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/css/style.css?v=20261223-atomic-v4">
+  <link rel="stylesheet" href="/css/style.css?v=20261224-separated-chats-v1">
 
   <script src="/socket.io/socket.io.js" defer></script>
   <script src="/js/language.js?v=20261223-atomic-v3" defer></script>
@@ -499,7 +499,11 @@
             <h4>درخواست‌های دوستی</h4>
             <div id="social-friend-requests" class="tournament-matches">برای دیدن درخواست‌ها وارد حساب شو.</div>
           </div>
-          <div id="social-notifications" class="hidden" aria-hidden="true"></div>
+          <div class="social-notifications-inline">
+            <h4>اعلان‌ها</h4>
+            <p class="section-note">درخواست‌های دوستی و دعوت‌های مسابقه اینجا نمایش داده می‌شوند.</p>
+            <div id="social-notifications" class="tournament-matches"></div>
+          </div>
         </section>
       </section>
 
