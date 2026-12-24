@@ -73,21 +73,25 @@
       friends.forEach(friend => {
         const row = document.createElement("article");
         row.className = "friend-chat-row";
-        const open = button("", () => openFriendProfile(friend.username), "friend-chat-open");
-        const identity = document.createElement("span");
-        identity.className = "friend-chat-name";
-        identity.textContent = (friend.display_name || friend.username) + " (@" + friend.username + ")";
+        const identity = document.createElement("div");
+        identity.className = "friend-chat-identity";
+        const open = button(
+          (friend.display_name || friend.username) + " (@" + friend.username + ")",
+          () => openFriendProfile(friend.username),
+          "friend-chat-name-button"
+        );
+        open.setAttribute("aria-label", "مشاهده پروفایل " + (friend.display_name || friend.username));
         const preview = document.createElement("span");
         preview.className = "friend-chat-preview";
-        preview.textContent = friend.last_message || "هنوز پیامی ردوبدل نشده؛ شروع گفت‌وگو";
-        open.append(identity, preview);
+        preview.textContent = friend.last_message || "هنوز پیامی ردوبدل نشده";
+        identity.append(open, preview);
         const actions = document.createElement("div");
         actions.className = "friend-chat-actions";
         actions.append(
           button("پیام", () => openDirectChat(friend), "button button-outline"),
           button("دعوت به بازی", () => inviteFriendToGame(friend.username), "button button-primary")
         );
-        row.append(open, actions);
+        row.append(identity, actions);
         box.append(row);
       });
     } catch (error) {

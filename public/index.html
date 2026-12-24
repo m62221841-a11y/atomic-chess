@@ -482,16 +482,19 @@
           <div><span class="section-kicker">ارتباط بازیکنان</span><h2>دوستان و دعوت‌ها</h2></div>
           <button class="text-button" id="refresh-friends-button" type="button">بروزرسانی ↻</button>
         </div>
-        <div class="tournament-create-card">
+        <section class="tournament-create-card social-panel-card social-search-card">
           <h3>دعوت بازیکن با نام کاربری</h3>
           <div class="join-room-form">
             <input id="social-player-search" type="text" maxlength="30" placeholder="نام کاربری دوستت" autocomplete="off">
             <button class="button button-primary" id="social-player-search-button" type="button">جست‌وجو</button>
           </div>
           <div id="social-player-results" class="tournament-matches"></div>
-        </div>
-        <h3>دوستان من</h3>
-        <div id="social-friends-list" class="friend-chat-list">برای دیدن دوستان وارد حساب شو.</div>
+        </section>
+        <section class="tournament-create-card social-panel-card social-friends-card">
+          <h3>فهرست دوستان</h3>
+          <p class="section-note">برای دیدن پروفایل، روی نام بازیکن بزن.</p>
+          <div id="social-friends-list" class="friend-chat-list">برای دیدن دوستان وارد حساب شو.</div>
+        </section>
         <section class="club-chat-panel friend-direct-chat hidden" id="friend-direct-chat" aria-live="polite">
           <div class="section-heading">
             <div><span class="section-kicker">گفت‌وگوی خصوصی</span><h3 id="friend-direct-chat-title">چت دوست</h3></div>
@@ -504,10 +507,15 @@
             <button class="button button-primary" id="friend-direct-chat-send" type="submit">ارسال</button>
           </form>
         </section>
-        <h3>درخواست‌های دوستی</h3>
-        <div id="social-friend-requests" class="tournament-matches">برای دیدن درخواست‌ها وارد حساب شو.</div>
-        <h3>اعلان‌ها</h3>
-        <div id="social-notifications" class="tournament-matches"></div>
+        <section class="tournament-create-card social-panel-card social-requests-card">
+          <h3>درخواست‌های دوستی</h3>
+          <div id="social-friend-requests" class="tournament-matches">برای دیدن درخواست‌ها وارد حساب شو.</div>
+        </section>
+        <section class="tournament-create-card social-panel-card social-notifications-card">
+          <h3>اعلان‌ها</h3>
+          <p class="section-note">درخواست‌های دوستی و دعوت‌های مسابقه در این قسمت نمایش داده می‌شوند.</p>
+          <div id="social-notifications" class="tournament-matches"></div>
+        </section>
       </section>
 
       <!-- Clubs -->
