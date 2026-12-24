@@ -455,6 +455,102 @@ router.post("/clubs/:id/requests/:requestId/respond", requireAuth, async (req, r
 });
 
 
+ 
+// Clan member management. Owners control admin roles; admins can remove regular members.
+router.get("/clubs/:id/members", requireAuth, async (req, res, next) => {
+  const clubId = parseId(req.params.id);
+  if (!clubId) return res.status(400).json({ error: "شناسه کلن معتبر نیست." });
+  try {
+    const permission = await pool.query(
+      "SELECT role FROM club_members WHERE club_id=$1 AND user_id=$2",
+      [clubId, req.user.id]
+    );
+    if (!["owner", "admin"].includes(permission.rows[0]?.role)) {
+      return res.status(403).json({ error: "فقط مدیران کلن می‌توانند اعضا را مدیریت کنند." });
+    }
+    const result = await pool.query(
+      `SELECT cm.user_id, cm.role, cm.joined_at, u.username, u.display_name, u.rating
+       FROM club_members cm JOIN users u ON u.id=cm.user_id
+       WHERE cm.club_id=$1 ORDER BY CASE cm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, cm.joined_at`,
+      [clubId]
+    );
+    return res.json({ members: result.rows, actorRole: permission.rows[0].role });
+  } catch (error) { return next(error); }
+});
+
+router.patch("/clubs/:id/members/:userId", requireAuth, async (req, res, next) => {
+  const clubId = parseId(req.params.id);
+  const userId = parseId(req.params.userId);
+  const role = String(req.body?.role || "");
+  if (!clubId || !userId || !["admin", "member"].includes(role)) {
+    return res.status(400).json({ error: "اطلاعات تغییر نقش معتبر نیست." });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const actor = await client.query(
+      "SELECT role FROM club_members WHERE club_id=$1 AND user_id=$2 FOR UPDATE",
+      [clubId, req.user.id]
+    );
+    const target = await client.query(
+      "SELECT role FROM club_members WHERE club_id=$1 AND user_id=$2 FOR UPDATE",
+      [clubId, userId]
+    );
+    if (!actor.rows[0] || actor.rows[0].role !== "owner") {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "فقط مالک کلن می‌تواند مدیر تعیین کند یا برکنار کند." });
+    }
+    if (!target.rows[0] || target.rows[0].role === "owner" || String(userId) === String(req.user.id)) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "عضو انتخاب‌شده قابل تغییر نیست." });
+    }
+    await client.query("UPDATE club_members SET role=$1 WHERE club_id=$2 AND user_id=$3", [role, clubId, userId]);
+    await client.query("COMMIT");
+    return res.json({ message: role === "admin" ? "عضو به مدیر ارتقا یافت." : "دسترسی مدیریتی عضو برداشته شد.", role });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(error);
+  } finally { client.release(); }
+});
+
+router.delete("/clubs/:id/members/:userId", requireAuth, async (req, res, next) => {
+  const clubId = parseId(req.params.id);
+  const userId = parseId(req.params.userId);
+  if (!clubId || !userId) return res.status(400).json({ error: "شناسه عضو یا کلن معتبر نیست." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const actor = await client.query(
+      "SELECT role FROM club_members WHERE club_id=$1 AND user_id=$2 FOR UPDATE",
+      [clubId, req.user.id]
+    );
+    const target = await client.query(
+      "SELECT role FROM club_members WHERE club_id=$1 AND user_id=$2 FOR UPDATE",
+      [clubId, userId]
+    );
+    if (!actor.rows[0] || !["owner", "admin"].includes(actor.rows[0].role)) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "اجازه مدیریت اعضای این کلن را نداری." });
+    }
+    if (!target.rows[0] || target.rows[0].role === "owner" || String(userId) === String(req.user.id)) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "این عضو قابل اخراج نیست." });
+    }
+    if (actor.rows[0].role === "admin" && target.rows[0].role !== "member") {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "مدیر فقط می‌تواند اعضای عادی را اخراج کند." });
+    }
+    await client.query("DELETE FROM club_members WHERE club_id=$1 AND user_id=$2", [clubId, userId]);
+    await client.query("UPDATE club_join_requests SET status='cancelled', updated_at=NOW() WHERE club_id=$1 AND user_id=$2 AND status='pending'", [clubId, userId]);
+    await client.query("COMMIT");
+    return res.json({ message: "عضو از کلن خارج شد." });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(error);
+  } finally { client.release(); }
+});
+
+
 // Clan chat history. Only current clan members can read messages.
 router.get("/clubs/:id/messages", requireAuth, async (req, res, next) => {
   const clubId = parseId(req.params.id);
