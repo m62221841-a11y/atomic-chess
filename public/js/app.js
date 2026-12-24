@@ -21,14 +21,27 @@
   };
 
   async function apiRequest(path, options = {}) {
-    const response = await fetch(`${API}${path}`, {
-      credentials: "same-origin",
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(options.headers || {})
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    let response;
+    try {
+      response = await fetch(`${API}${path}`, {
+        credentials: "same-origin",
+        ...options,
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          ...(options.headers || {})
+        }
+      });
+    } catch (error) {
+      if (error.name === "AbortError") {
+        throw new Error("پاسخ سرور بیش از ۱۲ ثانیه طول کشید. دوباره تلاش کن.");
       }
-    });
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
 
     const data = await response.json().catch(() => ({}));
 
@@ -39,6 +52,18 @@
     }
 
     return data;
+  }
+
+  function showRetry(container, message, retry) {
+    container.replaceChildren();
+    const text = document.createElement("p");
+    text.textContent = message;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button button-secondary";
+    button.textContent = "تلاش دوباره";
+    button.addEventListener("click", retry, { once: true });
+    container.append(text, button);
   }
 
   window.showToast = function (message, type = "info") {
@@ -218,7 +243,7 @@
       });
 
     } catch (error) {
-      container.textContent = error.message;
+      showRetry(container, error.message || "دریافت اتاق‌های عمومی ناموفق بود.", loadPublicRooms);
     } finally {
       state.loadingRooms = false;
     }
@@ -470,9 +495,8 @@
         container.appendChild(item);
       });
 
-    } catch {
-      container.textContent =
-        "جدول رتبه‌بندی هنوز در سرور فعال نشده است.";
+    } catch (error) {
+      showRetry(container, error.message || "دریافت جدول رتبه‌بندی ناموفق بود.", loadLeaderboard);
     }
   }
 
@@ -514,7 +538,7 @@
         container.append(card);
       });
     } catch (error) {
-      container.textContent = error.message || "دریافت مسابقات زنده ناموفق بود.";
+      showRetry(container, error.message || "دریافت مسابقات زنده ناموفق بود.", loadLiveGames);
     }
   }
 

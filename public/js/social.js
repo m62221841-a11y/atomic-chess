@@ -38,62 +38,81 @@
     return false;
   }
 
+  async function inviteFriendToGame(username) {
+    try {
+      const response = await fetch("/api/rooms/invite/" + encodeURIComponent(username), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ timeControl: "10+0" })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "ارسال دعوت ناموفق بود.");
+      toast("دعوت بازی برای @" + username + " ارسال شد.", "success");
+      await loadNotifications();
+      window.location.assign("/?room=" + encodeURIComponent(result.roomCode));
+    } catch (error) { toast(error.message, "error"); }
+  }
+
+  function openFriendProfile(username) {
+    window.dispatchEvent(new CustomEvent("atomic:open-profile", { detail: { username } }));
+  }
+
   async function loadFriendRequests() {
     const box = $("social-friend-requests");
-    if (!box) return;
-    box.textContent = "در حال دریافت درخواست‌ها...";
+    const friendsBox = $("social-friends-list");
+    if (!box && !friendsBox) return;
+    if (box) box.textContent = "در حال دریافت درخواست‌ها...";
+    if (friendsBox) friendsBox.textContent = "در حال دریافت دوستان...";
     try {
       const data = await request("/friends/requests");
       state.friends = data.requests || [];
-      box.replaceChildren();
       const incoming = state.friends.filter(x => x.direction === "incoming" && x.status === "pending");
       const outgoing = state.friends.filter(x => x.direction === "outgoing" && x.status === "pending");
       const accepted = state.friends.filter(x => x.status === "accepted");
-      if (!incoming.length && !outgoing.length && !accepted.length) {
-        box.textContent = "هنوز دوستی ثبت نشده است.";
-        return;
+
+      if (friendsBox) {
+        friendsBox.replaceChildren();
+        if (!accepted.length) {
+          friendsBox.textContent = "هنوز دوستی نداری؛ از بخش جست‌وجو بازیکن پیدا کن.";
+        } else {
+          accepted.forEach(item => {
+            const row = document.createElement("article");
+            row.className = "tournament-match";
+            const profile = button((item.display_name || item.username) + " (@" + item.username + ")", () => openFriendProfile(item.username), "button button-outline");
+            profile.setAttribute("aria-label", "مشاهده پروفایل @" + item.username);
+            row.append(profile, button("دعوت به بازی", () => inviteFriendToGame(item.username), "button button-primary"));
+            friendsBox.append(row);
+          });
+        }
       }
-      incoming.forEach(item => {
-        const row = document.createElement("article");
-        row.className = "tournament-match";
-        const name = document.createElement("strong");
-        name.textContent = item.display_name + " (@" + item.username + ")";
-        row.append(name,
-          button("قبول", async () => respondFriend(item.id, "accept"), "button button-primary"),
-          button("رد", async () => respondFriend(item.id, "reject")));
-        box.append(row);
-      });
-      outgoing.forEach(item => {
-        const row = document.createElement("article");
-        row.className = "tournament-match";
-        row.textContent = "در انتظار پاسخ: @" + item.username;
-        box.append(row);
-      });
-      accepted.forEach(item => {
-        const row = document.createElement("article");
-        row.className = "tournament-match";
-        const label = document.createElement("strong");
-        label.textContent = (item.display_name || item.username) + " (@" + item.username + ")";
-        const invite = button("دعوت به بازی", async () => {
-          try {
-            const response = await fetch("/api/rooms/invite/" + encodeURIComponent(item.username), {
-              method: "POST",
-              credentials: "same-origin",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ timeControl: "10+0" })
-            });
-            const result = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(result.error || "ارسال دعوت ناموفق بود.");
-            toast("دعوت بازی برای @" + item.username + " ارسال شد؛ وارد اتاق می‌شوی.", "success");
-            await loadNotifications();
-            window.location.assign("/?room=" + encodeURIComponent(result.roomCode));
-          } catch (error) { toast(error.message, "error"); }
-        }, "button button-primary");
-        row.append(label, invite);
-        box.append(row);
-      });
+
+      if (box) {
+        box.replaceChildren();
+        if (!incoming.length && !outgoing.length) {
+          box.textContent = "درخواست دوستی جدیدی نداری.";
+          return;
+        }
+        incoming.forEach(item => {
+          const row = document.createElement("article");
+          row.className = "tournament-match";
+          const name = document.createElement("strong");
+          name.textContent = (item.display_name || item.username) + " (@" + item.username + ")";
+          row.append(name,
+            button("قبول", async () => respondFriend(item.id, "accept"), "button button-primary"),
+            button("رد", async () => respondFriend(item.id, "reject")));
+          box.append(row);
+        });
+        outgoing.forEach(item => {
+          const row = document.createElement("article");
+          row.className = "tournament-match";
+          row.textContent = "در انتظار پاسخ: @" + item.username;
+          box.append(row);
+        });
+      }
     } catch (error) {
-      box.textContent = error.message;
+      if (box) box.textContent = error.message;
+      if (friendsBox) friendsBox.textContent = error.message;
     }
   }
 

@@ -104,14 +104,38 @@
   }
 
   async function getJson(url) {
-    const response = await fetch(url, {
-      credentials: "same-origin",
-      cache: "no-store",
-      headers: { Accept: "application/json" }
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "دریافت اطلاعات ناموفق بود.");
-    return data;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch(url, {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: controller.signal,
+        headers: { Accept: "application/json" }
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "دریافت اطلاعات ناموفق بود.");
+      return data;
+    } catch (error) {
+      if (error.name === "AbortError") {
+        throw new Error("پاسخ سرور بیش از ۱۲ ثانیه طول کشید. دوباره تلاش کن.");
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function showRetry(box, message, retry) {
+    box.replaceChildren();
+    const text = document.createElement("p");
+    text.textContent = t(message);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "text-button";
+    button.textContent = t("تلاش دوباره");
+    button.addEventListener("click", retry, { once: true });
+    box.append(text, button);
   }
 
   function number(value) {
@@ -180,7 +204,7 @@
       seasonData = await getJson("/api/tournaments/seasons/current/standings");
       renderSeason();
     } catch (error) {
-      box.textContent = t(error.message || "دریافت جدول فصل ناموفق بود.");
+      showRetry(box, error.message || "دریافت جدول فصل ناموفق بود.", loadSeason);
     }
   }
 
@@ -193,7 +217,7 @@
       clubData = await getJson("/api/social/clubs/leaderboard");
       renderClubs();
     } catch (error) {
-      box.textContent = t(error.message || "دریافت رتبه‌بندی کلن‌ها ناموفق بود.");
+      showRetry(box, error.message || "دریافت رتبه‌بندی کلن‌ها ناموفق بود.", loadClubs);
     }
   }
 

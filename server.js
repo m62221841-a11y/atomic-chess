@@ -16,6 +16,7 @@ const { Server } = require("socket.io");
 
 const { pool } = require("./src/config/database");
 const { purgeExpiredBotGameHistory } = require("./src/services/game-history-retention");
+const { purgeExpiredGameInvites } = require("./src/services/friend-request-retention");
 
 const authRoutes = require("./src/routes/auth");
 const roomRoutes = require("./src/routes/rooms");
@@ -414,6 +415,7 @@ async function startServer() {
 
     // Expire only personal bot-game PGN history; core match/game records remain intact.
     await runBotHistoryRetentionCleanup();
+    await runGameInviteRetentionCleanup();
 
     server.listen(PORT, "0.0.0.0", () => {
       console.log(
@@ -444,6 +446,11 @@ async function startServer() {
       void runBotHistoryRetentionCleanup();
     }, BOT_HISTORY_CLEANUP_INTERVAL_MS);
     botHistoryCleanupTimer.unref();
+
+    gameInviteCleanupTimer = setInterval(() => {
+      void runGameInviteRetentionCleanup();
+    }, GAME_INVITE_CLEANUP_INTERVAL_MS);
+    gameInviteCleanupTimer.unref();
   } catch (error) {
     console.error("Could not start Atomic Chess:", error);
     process.exit(1);
@@ -457,6 +464,9 @@ let clockSweepRunning = false;
 const BOT_HISTORY_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 let botHistoryCleanupTimer = null;
 let botHistoryCleanupRunning = false;
+const GAME_INVITE_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
+let gameInviteCleanupTimer = null;
+let gameInviteCleanupRunning = false;
 
 async function runBotHistoryRetentionCleanup() {
   if (botHistoryCleanupRunning || isShuttingDown) return;
@@ -471,6 +481,22 @@ async function runBotHistoryRetentionCleanup() {
     console.error("Bot-game history retention cleanup failed:", error.message);
   } finally {
     botHistoryCleanupRunning = false;
+  }
+}
+
+async function runGameInviteRetentionCleanup() {
+  if (gameInviteCleanupRunning || isShuttingDown) return;
+  gameInviteCleanupRunning = true;
+  try {
+    const deleted = await purgeExpiredGameInvites(pool);
+    if (deleted > 0) {
+      console.log(`Expired game invitations removed: ${deleted}`);
+    }
+  } catch (error) {
+    // Cleanup must never prevent the chess server from starting or running.
+    console.error("Game-invitation retention cleanup failed:", error.message);
+  } finally {
+    gameInviteCleanupRunning = false;
   }
 }
 
@@ -489,6 +515,11 @@ async function shutdown(signal) {
   if (botHistoryCleanupTimer) {
     clearInterval(botHistoryCleanupTimer);
     botHistoryCleanupTimer = null;
+  }
+
+  if (gameInviteCleanupTimer) {
+    clearInterval(gameInviteCleanupTimer);
+    gameInviteCleanupTimer = null;
   }
 
   console.log(
