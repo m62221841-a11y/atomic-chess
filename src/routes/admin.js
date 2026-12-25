@@ -162,28 +162,38 @@ router.post("/users/:id/ban", async (req, res, next) => {
       (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 8760))) {
     return res.status(400).json({ error: "دلیل یا مدت بن معتبر نیست. بن موقت باید بین ۱ تا ۸۷۶۰ ساعت باشد." });
   }
+  const client = await pool.connect();
   try {
-    const target = await pool.query("SELECT id, username FROM users WHERE id = $1 FOR UPDATE", [id]);
-    if (!target.rows[0]) return res.status(404).json({ error: "کاربر پیدا نشد." });
+    await client.query("BEGIN");
+    const target = await client.query("SELECT id, username FROM users WHERE id = $1 FOR UPDATE", [id]);
+    if (!target.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "کاربر پیدا نشد." });
+    }
     const adminNames = new Set(String(process.env.SITE_ADMIN_USERNAMES || "")
       .split(",").map(value => value.trim().replace(/^@/, "").toLowerCase()).filter(Boolean));
     if (adminNames.has(String(target.rows[0].username).toLowerCase()) ||
         String(target.rows[0].id) === String(req.user.id)) {
+      await client.query("ROLLBACK");
       return res.status(403).json({ error: "حساب مدیران یا حساب فعلی قابل بن‌کردن نیست." });
     }
     const expiresAt = durationHours === null ? null : new Date(Date.now() + durationHours * 60 * 60 * 1000);
-    await pool.query(
-      `UPDATE users SET is_banned = TRUE, ban_reason = $1, ban_expires_at = $2
-       WHERE id = $3`, [reason, expiresAt, id]
+    await client.query(
+      "UPDATE users SET is_banned = TRUE, ban_reason = $1, ban_expires_at = $2 WHERE id = $3",
+      [reason, expiresAt, id]
     );
-    await pool.query(
-      `INSERT INTO admin_ban_history (admin_user_id, target_user_id, action, reason, expires_at)
-       VALUES ($1, $2, 'banned', $3, $4)`, [req.user.id, id, reason, expiresAt]
+    await client.query(
+      "INSERT INTO admin_ban_history (admin_user_id, target_user_id, action, reason, expires_at) VALUES ($1, $2, 'banned', $3, $4)",
+      [req.user.id, id, reason, expiresAt]
     );
-    await audit(req, "user_banned", "user", id, reason, { expiresAt, durationHours });
+    await audit(req, "user_banned", "user", id, reason, { expiresAt, durationHours }, client);
+    await client.query("COMMIT");
     return res.json({ message: durationHours === null ? "بن دائم ثبت شد." : "بن زمان‌دار ثبت شد.", expiresAt });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     return next(error);
+  } finally {
+    client.release();
   }
 });
 
@@ -191,20 +201,29 @@ router.delete("/users/:id/ban", async (req, res, next) => {
   const id = parseId(req.params.id);
   const reason = String(req.body?.reason || "رفع بن توسط مدیر").trim().slice(0, 500);
   if (!id) return res.status(400).json({ error: "شناسه کاربر معتبر نیست." });
+  const client = await pool.connect();
   try {
-    const updated = await pool.query(
-      `UPDATE users SET is_banned = FALSE, ban_reason = NULL, ban_expires_at = NULL
-       WHERE id = $1 RETURNING id`, [id]
+    await client.query("BEGIN");
+    const updated = await client.query(
+      "UPDATE users SET is_banned = FALSE, ban_reason = NULL, ban_expires_at = NULL WHERE id = $1 RETURNING id",
+      [id]
     );
-    if (!updated.rowCount) return res.status(404).json({ error: "کاربر پیدا نشد." });
-    await pool.query(
-      `INSERT INTO admin_ban_history (admin_user_id, target_user_id, action, reason)
-       VALUES ($1, $2, 'unbanned', $3)`, [req.user.id, id, reason]
+    if (!updated.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "کاربر پیدا نشد." });
+    }
+    await client.query(
+      "INSERT INTO admin_ban_history (admin_user_id, target_user_id, action, reason) VALUES ($1, $2, 'unbanned', $3)",
+      [req.user.id, id, reason]
     );
-    await audit(req, "user_unbanned", "user", id, reason);
+    await audit(req, "user_unbanned", "user", id, reason, {}, client);
+    await client.query("COMMIT");
     return res.json({ message: "بن کاربر برداشته شد." });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     return next(error);
+  } finally {
+    client.release();
   }
 });
 
