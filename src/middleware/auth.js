@@ -32,6 +32,8 @@ async function loadUser(req) {
       experience_points,
       is_verified,
       is_banned,
+      ban_reason,
+      ban_expires_at,
       created_at
      FROM users
      WHERE id = $1
@@ -41,11 +43,23 @@ async function loadUser(req) {
 
   const user = result.rows[0];
 
-  if (!user || user.is_banned) {
-    if (req.session) {
-      req.session.destroy(() => {});
-    }
+  if (!user) return null;
 
+  if (user.is_banned && user.ban_expires_at &&
+      new Date(user.ban_expires_at).getTime() <= Date.now()) {
+    await pool.query(
+      `UPDATE users
+       SET is_banned = FALSE, ban_reason = NULL, ban_expires_at = NULL
+       WHERE id = $1 AND is_banned = TRUE AND ban_expires_at <= NOW()`,
+      [user.id]
+    );
+    user.is_banned = false;
+    user.ban_reason = null;
+    user.ban_expires_at = null;
+  }
+
+  if (user.is_banned) {
+    if (req.session) req.session.destroy(() => {});
     return null;
   }
 
