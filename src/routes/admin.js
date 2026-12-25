@@ -72,7 +72,7 @@ router.get("/overview", async (req, res, next) => {
            (SELECT COUNT(*)::INTEGER FROM games WHERE status = 'playing') AS live_games,
            (SELECT COUNT(*)::INTEGER FROM tournaments) AS tournaments,
            (SELECT COUNT(*)::INTEGER FROM clubs) AS clubs,
-           (SELECT COUNT(*)::INTEGER FROM user_reports WHERE status = 'pending') AS pending_reports`
+           (SELECT COUNT(*)::INTEGER FROM user_reports WHERE COALESCE(admin_status, 'pending') = 'pending') AS pending_reports`
       ),
       pool.query(
         `SELECT id, username, display_name, created_at
@@ -161,6 +161,58 @@ router.get("/users/:id", async (req, res, next) => {
     return res.json({ user: user.rows[0], games: games.rows, ratingHistory: ratings.rows, banHistory: bans.rows });
   } catch (error) {
     return next(error);
+  }
+});
+
+router.delete("/users/:id", async (req, res, next) => {
+  const id = parseId(req.params.id);
+  const confirmUsername = String(req.body?.confirmUsername || "").trim();
+  const reason = String(req.body?.reason || "حذف توسط مدیر سایت").trim().slice(0, 500);
+  if (!id || !confirmUsername) {
+    return res.status(400).json({ error: "برای حذف حساب، نام کاربری دقیق آن را تأیید کن." });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const target = await client.query(
+      "SELECT id, username FROM users WHERE id = $1 FOR UPDATE", [id]
+    );
+    if (!target.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "کاربر پیدا نشد." });
+    }
+    const username = target.rows[0].username;
+    const adminNames = new Set(String(process.env.SITE_ADMIN_USERNAMES || "")
+      .split(",").map(value => value.trim().replace(/^@/, "").toLowerCase()).filter(Boolean));
+    if (String(target.rows[0].id) === String(req.user.id) ||
+        adminNames.has(String(username).toLowerCase())) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "حذف حساب مدیران یا حساب فعلی مجاز نیست." });
+    }
+    if (confirmUsername !== username) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "نام کاربری تأییدشده با حساب انتخاب‌شده مطابقت ندارد." });
+    }
+    const [ownedClubs, ownedTournaments] = await Promise.all([
+      client.query("SELECT name FROM clubs WHERE owner_id = $1 LIMIT 1", [id]),
+      client.query("SELECT name FROM tournaments WHERE owner_id = $1 LIMIT 1", [id])
+    ]);
+    if (ownedClubs.rowCount || ownedTournaments.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        error: "این کاربر مالک کلن یا مسابقه است. ابتدا مالکیت را به حساب دیگری منتقل کن."
+      });
+    }
+    await audit(req, "user_deleted", "user", id, reason, { username }, client);
+    await client.query("DELETE FROM users WHERE id = $1", [id]);
+    await client.query("COMMIT");
+    disconnectUserSockets(req, id);
+    return res.json({ message: "حساب کاربر حذف شد." });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(error);
+  } finally {
+    client.release();
   }
 });
 
