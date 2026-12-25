@@ -25,6 +25,7 @@ const userRoutes = require("./src/routes/users");
 const tournamentRoutes = require("./src/routes/tournaments");
 const socialRoutes = require("./src/routes/social");
 const demoPaymentRoutes = require("./src/routes/demo-payments");
+const adminRoutes = require("./src/routes/admin");
 const { requireAuth } = require("./src/middleware/auth");
 
 const { registerGameSocket, checkExpiredGames } = require("./src/sockets/game");
@@ -258,6 +259,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/tournaments", tournamentRoutes);
 app.use("/api/social", socialRoutes);
 app.use("/api/demo-payments", demoPaymentRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Serve the locally installed single-threaded Stockfish WASM engine.
 app.use(
@@ -371,7 +373,7 @@ io.use(async (socket, next) => {
       `SELECT id
        FROM users
        WHERE id = $1
-         AND is_banned = FALSE
+         AND (is_banned = FALSE OR ban_expires_at <= NOW())
        LIMIT 1`,
       [userId]
     );
