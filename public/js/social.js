@@ -807,9 +807,29 @@
         card.className = "tournament-create-card news-card";
         const title = document.createElement("h3"); title.textContent = post.title;
         const body = document.createElement("p"); body.className = "news-body"; body.textContent = post.body;
+        if (post.image_url) {
+          try {
+            const imageUrl = new URL(post.image_url, window.location.origin);
+            if (imageUrl.protocol === "https:") {
+              const image = document.createElement("img");
+              image.src = imageUrl.href;
+              image.alt = post.title;
+              image.loading = "lazy";
+              image.referrerPolicy = "no-referrer";
+              image.className = "news-admin-image";
+              card.append(title, image, body);
+            } else {
+              card.append(title, body);
+            }
+          } catch {
+            card.append(title, body);
+          }
+        } else {
+          card.append(title, body);
+        }
         const meta = document.createElement("p"); meta.className = "tournament-meta";
         meta.textContent = (post.author_name || "مدیریت") + " · " + new Date(post.created_at).toLocaleDateString("fa-IR") + " · حذف خودکار پس از یک ماه";
-        card.append(title, body, meta); box.append(card);
+        card.append(meta); box.append(card);
       });
     } catch (error) { box.textContent = error.message; }
   }
