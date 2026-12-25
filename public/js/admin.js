@@ -468,6 +468,20 @@
       "تغییر در رده‌بندی کلی روی فصل و سایر بخش‌ها اثر نمی‌گذارد و برعکس.");
     form.append(grid(key, username, reason, add));
     root.append(form);
+    const rankingData = await request("/rankings/players?key=" + encodeURIComponent(state.rankingKey));
+    const playersPanel = panel(
+      state.rankingKey === "global" ? "جدول کامل رتبه‌بندی کلی" : "جدول کامل رتبه‌بندی فصل جاری",
+      rankingData.seasonKey ? "فصل " + rankingData.seasonKey : "مرتب‌شده بر اساس امتیاز"
+    );
+    playersPanel.append(table(
+      ["رتبه", "نام کاربری", "نام نمایشی", "امتیاز", "بازی‌ها", "بردها"],
+      (rankingData.players || []).map((player, index) => [
+        index + 1, player.username, player.display_name, player.rating,
+        state.rankingKey === "global" ? player.games_played : player.played,
+        state.rankingKey === "global" ? player.games_won : player.wins
+      ])
+    ));
+    root.append(playersPanel);
     const data = await request("/rankings/exclusions?key=" + encodeURIComponent(state.rankingKey));
     const list = panel("بازیکنان حذف‌شده از " + (state.rankingKey === "global" ? "رتبه‌بندی کلی" : "فصل جاری"));
     list.append(table(["کاربر", "دلیل", "تاریخ", "عملیات"], (data.exclusions || []).map(item => [
