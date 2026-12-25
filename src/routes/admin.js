@@ -203,6 +203,16 @@ router.delete("/users/:id", async (req, res, next) => {
         error: "این کاربر مالک کلن یا مسابقه است. ابتدا مالکیت را به حساب دیگری منتقل کن."
       });
     }
+    const tournamentMatches = await client.query(
+      "SELECT 1 FROM tournament_matches WHERE white_player_id = $1 OR black_player_id = $1 LIMIT 1",
+      [id]
+    );
+    if (tournamentMatches.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        error: "این حساب سابقه مسابقه در جدول جام‌ها دارد. برای حفظ نتایج و جدول مسابقات، حذف مستقیم آن مجاز نیست؛ حساب را بن کن."
+      });
+    }
     await audit(req, "user_deleted", "user", id, reason, { username }, client);
     await client.query("DELETE FROM users WHERE id = $1", [id]);
     await client.query("COMMIT");
