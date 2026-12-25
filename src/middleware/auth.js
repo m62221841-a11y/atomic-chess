@@ -1,6 +1,15 @@
 
 const { pool } = require("../config/database");
 
+function getSiteAdminUsernames() {
+  return new Set(
+    String(process.env.SITE_ADMIN_USERNAMES || "")
+      .split(",")
+      .map((name) => name.trim().replace(/^@/, "").toLowerCase())
+      .filter(Boolean)
+  );
+}
+
 async function loadUser(req) {
   const userId = req.session?.userId;
 
@@ -40,6 +49,10 @@ async function loadUser(req) {
     return null;
   }
 
+  user.is_admin = getSiteAdminUsernames().has(
+    String(user.username || "").toLowerCase()
+  );
+
   return user;
 }
 
@@ -60,6 +73,29 @@ async function requireAuth(req, res, next) {
   }
 }
 
+async function requireAdmin(req, res, next) {
+  try {
+    const user = await loadUser(req);
+
+    if (!user) {
+      return res.status(401).json({
+        error: "برای دسترسی به این بخش ابتدا وارد حساب کاربری خود شوید."
+      });
+    }
+
+    if (!user.is_admin) {
+      return res.status(403).json({
+        error: "دسترسی مدیر سایت لازم است."
+      });
+    }
+
+    req.user = user;
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function optionalAuth(req, res, next) {
   try {
     req.user = await loadUser(req);
@@ -71,5 +107,6 @@ async function optionalAuth(req, res, next) {
 
 module.exports = {
   requireAuth,
+  requireAdmin,
   optionalAuth
 };
