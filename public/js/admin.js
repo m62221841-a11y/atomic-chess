@@ -499,8 +499,7 @@
         el("small", "رهبر: @" + (club.owner_username || "—") + " · اعضا: " + club.member_count + " · " + club.visibility));
       item.append(button("مدیریت اعضا", () => viewClub(club.id)));
       item.append(button("حذف کلن", async () => {
-        const typed = prompt("برای تأیید حذف، نام دقیق کلن را وارد کن:
-" + club.name);
+        const typed = prompt("برای تأیید حذف، نام دقیق کلن را وارد کن: " + club.name);
         if (typed === null) return;
         await runAction(async () => { await request("/clubs/" + club.id, "DELETE", { confirmName: typed }); toast("کلن حذف شد."); await loadClubs(); });
       }, "button button-danger"));
