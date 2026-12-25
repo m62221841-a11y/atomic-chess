@@ -31,6 +31,17 @@ function isHttpsUrl(value) {
   }
 }
 
+function disconnectUserSockets(req, userId) {
+  const io = req.app.get("io");
+  if (!io?.sockets?.sockets) return;
+  for (const socket of io.sockets.sockets.values()) {
+    const connectedUserId = socket.request?.session?.userId;
+    if (connectedUserId && String(connectedUserId) === String(userId)) {
+      socket.disconnect(true);
+    }
+  }
+}
+
 async function audit(req, action, targetType = null, targetId = null, reason = null, details = {}, executor = pool) {
   await executor.query(
     `INSERT INTO admin_audit_log
@@ -188,6 +199,7 @@ router.post("/users/:id/ban", async (req, res, next) => {
     );
     await audit(req, "user_banned", "user", id, reason, { expiresAt, durationHours }, client);
     await client.query("COMMIT");
+    disconnectUserSockets(req, id);
     return res.json({ message: durationHours === null ? "بن دائم ثبت شد." : "بن زمان‌دار ثبت شد.", expiresAt });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
