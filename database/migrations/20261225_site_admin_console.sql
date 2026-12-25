@@ -11,6 +11,11 @@ ALTER TABLE news_posts
 ALTER TABLE tournaments
   ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ;
 
+-- Keep moderator workflow state separate from older report status constraints.
+ALTER TABLE user_reports
+  ADD COLUMN IF NOT EXISTS admin_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  ADD COLUMN IF NOT EXISTS admin_review_note TEXT;
+
 CREATE TABLE IF NOT EXISTS admin_audit_log (
   id BIGSERIAL PRIMARY KEY,
   admin_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
