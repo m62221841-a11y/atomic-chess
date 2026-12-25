@@ -1821,3 +1821,86 @@ body.ac-focused-chat .chat-message-image { max-width:min(100%,220px); max-height
 .chat-message-deleted {
   color:var(--muted); font-size:12px; font-style:italic;
 }
+
+
+/* Site administrator console */
+.admin-panel-section { text-align: right; }
+.admin-tabs {
+  display:flex; flex-wrap:wrap; gap:8px; margin:0 0 18px;
+  padding:8px; border:1px solid var(--border); border-radius:14px;
+  background:var(--panel);
+}
+.admin-tab {
+  min-height:40px; padding:8px 13px; border:1px solid transparent;
+  border-radius:10px; background:transparent; color:var(--muted);
+  font:inherit; font-size:13px; font-weight:700; cursor:pointer;
+}
+.admin-tab.active {
+  color:var(--text); background:rgba(148,101,255,.2);
+  border-color:rgba(177,138,255,.28);
+}
+.admin-panel-content { display:grid; gap:16px; min-width:0; }
+.admin-card,.admin-subcard {
+  min-width:0; padding:18px; border:1px solid var(--border);
+  border-radius:16px; background:var(--panel);
+}
+.admin-card h3,.admin-subcard h4 { margin:0 0 12px; }
+.admin-muted { color:var(--muted); font-size:13px; line-height:1.9; }
+.admin-stats-grid {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px;
+}
+.admin-stat {
+  display:grid; gap:8px; min-width:0; padding:16px;
+  border:1px solid var(--border); border-radius:14px;
+  background:rgba(255,255,255,.025);
+}
+.admin-stat span { color:var(--muted); font-size:12px; }
+.admin-stat strong { font-size:clamp(20px,3vw,28px); overflow-wrap:anywhere; }
+.admin-form-grid {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:end; gap:12px; margin-top:12px;
+}
+.admin-field { display:grid; gap:6px; min-width:0; color:var(--muted); font-size:12px; }
+.admin-field input,.admin-field textarea,.admin-field select {
+  width:100%; min-width:0; min-height:42px; margin:0; padding:9px 11px;
+  border:1px solid var(--border); border-radius:10px;
+  background:var(--bg-soft); color:var(--text); font:inherit; font-size:14px;
+}
+.admin-field textarea { min-height:84px; resize:vertical; }
+.admin-form-grid > .button { min-height:42px; }
+.admin-table-wrap { width:100%; overflow-x:auto; }
+.admin-table { width:100%; min-width:560px; border-collapse:collapse; font-size:12px; }
+.admin-table th,.admin-table td {
+  padding:10px 9px; border-bottom:1px solid var(--border);
+  text-align:right; vertical-align:top; overflow-wrap:anywhere;
+}
+.admin-table th { color:var(--muted); font-weight:700; white-space:nowrap; }
+.admin-table tr:last-child td { border-bottom:0; }
+.admin-small-button { min-height:34px; padding:6px 9px; font-size:11px; }
+.admin-list-item {
+  display:grid; gap:8px; padding:14px 0;
+  border-bottom:1px solid var(--border);
+}
+.admin-list-item:last-child { border-bottom:0; }
+.admin-list-item p { margin:0; line-height:1.8; white-space:pre-wrap; overflow-wrap:anywhere; }
+.admin-list-item small { color:var(--muted); }
+.admin-report-details { min-width:220px; }
+.admin-report-details p { margin:5px 0; white-space:normal; overflow-wrap:anywhere; }
+.admin-report-details small { color:var(--muted); }
+.admin-panel-content .button-danger {
+  border-color:rgba(251,113,133,.35); background:rgba(251,113,133,.1); color:#fda4af;
+}
+.admin-panel-content button:disabled { opacity:.55; cursor:not-allowed; }
+@media (max-width:900px) {
+  .admin-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:600px) {
+  .admin-card,.admin-subcard { padding:13px; }
+  .admin-tabs { gap:6px; padding:6px; }
+  .admin-tab { flex:1 1 calc(50% - 6px); padding:8px 7px; font-size:12px; }
+  .admin-form-grid { grid-template-columns:minmax(0,1fr); gap:9px; }
+  .admin-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .admin-stat { padding:11px; }
+  .admin-stat strong { font-size:20px; }
+  #club-report-form .tournament-create-form { grid-template-columns:minmax(0,1fr); }
+}
