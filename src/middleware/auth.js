@@ -47,12 +47,28 @@ async function loadUser(req) {
 
   if (user.is_banned && user.ban_expires_at &&
       new Date(user.ban_expires_at).getTime() <= Date.now()) {
-    await pool.query(
+    const expired = await pool.query(
       `UPDATE users
        SET is_banned = FALSE, ban_reason = NULL, ban_expires_at = NULL
-       WHERE id = $1 AND is_banned = TRUE AND ban_expires_at <= NOW()`,
+       WHERE id = $1 AND is_banned = TRUE AND ban_expires_at <= NOW()
+       RETURNING id`,
       [user.id]
     );
+    if (expired.rowCount) {
+      const reason = user.ban_reason || "پایان خودکار بن موقت";
+      await pool.query(
+        `INSERT INTO admin_ban_history
+           (admin_user_id, target_user_id, action, reason, expires_at)
+         VALUES (NULL, $1, 'expired', $2, $3)`,
+        [user.id, reason, user.ban_expires_at]
+      );
+      await pool.query(
+        `INSERT INTO admin_audit_log
+           (admin_user_id, action, target_type, target_id, reason, details)
+         VALUES (NULL, 'temporary_ban_expired', 'user', $1, $2, $3::jsonb)`,
+        [String(user.id), reason, JSON.stringify({ expiresAt: user.ban_expires_at })]
+      );
+    }
     user.is_banned = false;
     user.ban_reason = null;
     user.ban_expires_at = null;
