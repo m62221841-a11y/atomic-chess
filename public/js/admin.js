@@ -268,7 +268,20 @@
         await loadUsers();
       });
     });
-    box.append(grid(duration, reason, ban, unbanReason, unban));
+    const deleteUser = button("حذف کامل حساب کاربر", async () => {
+      if (!confirm("این عملیات برگشت‌ناپذیر است و اطلاعات وابسته به حساب حذف می‌شوند. ادامه می‌دهی؟")) return;
+      const typed = prompt("برای تأیید نهایی، نام کاربری دقیق را وارد کن: @" + user.username);
+      if (typed === null) return;
+      await runAction(async () => {
+        await request("/users/" + id, "DELETE", {
+          confirmUsername: typed.trim(), reason: "حذف حساب توسط مدیر سایت"
+        });
+        state.selectedUser = null;
+        toast("حساب حذف شد.", "success");
+        await loadUsers();
+      });
+    }, "button button-danger");
+    box.append(grid(duration, reason, ban, unbanReason, unban, deleteUser));
     box.append(panelWithTable("بازی‌های اخیر", ["شناسه", "سفید", "سیاه", "نتیجه", "تاریخ"],
       (data.games || []).map(item => [item.id, item.white_username, item.black_username, item.result, date(item.created_at)])));
     box.append(panelWithTable("تاریخچه رده‌بندی", ["امتیاز قبلی", "امتیاز جدید", "تاریخ"],
