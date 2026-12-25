@@ -1100,7 +1100,7 @@ router.get("/news", optionalAuth, async (req, res, next) => {
   try {
     await pool.query("DELETE FROM news_posts WHERE created_at < NOW() - INTERVAL '30 days'");
     const result = await pool.query(
-      `SELECT n.id, n.title, n.body, n.created_at, u.display_name AS author_name
+      `SELECT n.id, n.title, n.body, n.image_url, n.created_at, u.display_name AS author_name
        FROM news_posts n JOIN users u ON u.id = n.author_id
        WHERE n.created_at >= NOW() - INTERVAL '30 days'
        ORDER BY n.created_at DESC LIMIT 100`
