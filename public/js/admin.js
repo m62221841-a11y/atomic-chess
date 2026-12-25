@@ -407,14 +407,14 @@
     box.id = "admin-tournament-details";
     const playerName = inputField("نام کاربری برای افزودن شرکت‌کننده");
     const add = button("افزودن", async () => {
-      await runAction(async () => { await request("/tournaments/" + id + "/players", "POST", { username: playerName.input.value }); await viewTournament(id); await loadTournaments(); });
+      await runAction(async () => { await request("/tournaments/" + id + "/players", "POST", { username: playerName.input.value }); await loadTournaments(); await viewTournament(id); });
     });
     box.append(grid(playerName, add));
     box.append(panelWithTable("شرکت‌کنندگان", ["نام کاربری", "نام نمایشی", "امتیاز", "عملیات"],
       (data.players || []).map(player => [player.username, player.display_name, player.rating,
         button("حذف", async () => {
           if (!confirm("این شرکت‌کننده از جام حذف شود؟")) return;
-          await runAction(async () => { await request("/tournaments/" + id + "/players/" + player.user_id, "DELETE"); await viewTournament(id); await loadTournaments(); });
+          await runAction(async () => { await request("/tournaments/" + id + "/players/" + player.user_id, "DELETE"); await loadTournaments(); await viewTournament(id); });
         }, "button button-danger admin-small-button")])));
     box.append(panelWithTable("نتایج مسابقات", ["دور", "بازیکن سفید", "بازیکن سیاه", "وضعیت", "نتیجه", "تغییر نتیجه"],
       (data.matches || []).map(match => {
@@ -440,7 +440,7 @@
         await runAction(async () => {
           const result = await request("/tournaments/" + id + "/start", "POST", {});
           toast(result.message || "جام شروع شد.", "success");
-          await viewTournament(id); await loadTournaments();
+          await loadTournaments(); await viewTournament(id);
         });
       }, "button button-primary");
       box.append(start);
@@ -518,14 +518,14 @@
     const leader = selectField("رهبر جدید", (data.members || []).map(member => [String(member.user_id), "@" + member.username]));
     const changeLeader = button("تغییر رهبر", async () => {
       if (!confirm("رهبر کلن تغییر کند؟")) return;
-      await runAction(async () => { await request("/clubs/" + id + "/leader", "PATCH", { userId: leader.input.value }); toast("رهبر کلن تغییر کرد."); await viewClub(id); await loadClubs(); });
+      await runAction(async () => { await request("/clubs/" + id + "/leader", "PATCH", { userId: leader.input.value }); toast("رهبر کلن تغییر کرد."); await loadClubs(); await viewClub(id); });
     });
     box.append(grid(leader, changeLeader));
     box.append(table(["نام کاربری", "نقش", "امتیاز", "عملیات"], (data.members || []).map(member => [
       member.username, member.role, member.rating,
       button("حذف عضو", async () => {
         if (!confirm("این عضو از کلن حذف شود؟")) return;
-        await runAction(async () => { await request("/clubs/" + id + "/members/" + member.user_id, "DELETE", { reason: "حذف توسط مدیر سایت" }); await viewClub(id); await loadClubs(); });
+        await runAction(async () => { await request("/clubs/" + id + "/members/" + member.user_id, "DELETE", { reason: "حذف توسط مدیر سایت" }); await loadClubs(); await viewClub(id); });
       }, "button button-danger admin-small-button")
     ])));
     root.append(box);
