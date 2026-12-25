@@ -181,6 +181,8 @@
 
       renderProfile(user);
     }
+
+    window.dispatchEvent(new CustomEvent("atomic:user-rendered", { detail: { user: user || null } }));
   }
 
   async function loadCurrentUser() {
