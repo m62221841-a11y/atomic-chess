@@ -477,6 +477,14 @@
       }, "button button-outline admin-small-button")
     ])));
     root.append(list);
+    const history = await request("/rankings/history?key=" + encodeURIComponent(state.rankingKey));
+    const historyPanel = panel("سابقه تغییرات همین بخش");
+    historyPanel.append(table(["عملیات", "شناسه بازیکن", "دلیل", "مدیر", "زمان"],
+      (history.history || []).map(item => [
+        item.action === "ranking_player_excluded" ? "حذف از رده‌بندی" : "بازگردانی",
+        item.details?.userId || "—", item.reason, item.admin_username, date(item.created_at)
+      ])));
+    root.append(historyPanel);
   }
 
   async function loadClubs() {
@@ -573,6 +581,7 @@
   }
 
   function initialize() {
+    $("admin-refresh-button")?.addEventListener("click", () => openTab(state.tab));
     const user = window.AtomicAuth?.currentUser || null;
     setAdminVisibility(user);
     if (user?.is_admin) openTab(state.tab);
