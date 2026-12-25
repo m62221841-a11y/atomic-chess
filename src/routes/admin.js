@@ -3,6 +3,7 @@
 const express = require("express");
 const { pool } = require("../config/database");
 const { requireAdmin } = require("../middleware/auth");
+const { completeTournamentMatch } = require("../sockets/game");
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -674,101 +675,68 @@ router.patch("/tournaments/:id/matches/:matchId/result", async (req, res, next) 
   if (!tournamentId || !matchId || !["white_win", "black_win", "draw"].includes(resultValue) || reason.length < 3) {
     return res.status(400).json({ error: "نتیجه یا دلیل اصلاح نتیجه معتبر نیست." });
   }
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
-      `UPDATE tournament_matches
-       SET status = 'finished', result = $1,
-           winner_id = CASE WHEN $1 = 'white_win' THEN white_player_id
-                            WHEN $1 = 'black_win' THEN black_player_id
-                            ELSE NULL END,
-           finished_at = NOW()
-       WHERE id = $2 AND tournament_id = $3
-       RETURNING id, round_number, result, winner_id, finished_at`,
-      [resultValue, matchId, tournamentId]
+    await client.query("BEGIN");
+    const matchResult = await client.query(
+      "SELECT m.id, m.room_id, m.status, m.white_player_id, m.black_player_id, m.round_number, t.format " +
+      "FROM tournament_matches m JOIN tournaments t ON t.id = m.tournament_id " +
+      "WHERE m.id = $1 AND m.tournament_id = $2 FOR UPDATE OF m, t",
+      [matchId, tournamentId]
     );
-    if (!result.rowCount) return res.status(404).json({ error: "مسابقه پیدا نشد." });
+    const match = matchResult.rows[0];
+    if (!match) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "مسابقه پیدا نشد." });
+    }
+
+    const winnerId = resultValue === "white_win" ? match.white_player_id
+      : resultValue === "black_win" ? match.black_player_id : null;
+
+    if (match.status === "finished") {
+      if (match.format === "single_elimination") {
+        const laterRound = await client.query(
+          "SELECT 1 FROM tournament_matches WHERE tournament_id = $1 AND round_number > $2 LIMIT 1",
+          [tournamentId, match.round_number]
+        );
+        if (laterRound.rowCount) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({
+            error: "این نتیجه در دور قبلی ثبت شده و دور بعدی ساخته شده است؛ برای جلوگیری از ناسازگاری جدول، اصلاح آن از این بخش مجاز نیست."
+          });
+        }
+      }
+      await client.query(
+        "UPDATE tournament_matches SET result = $1, winner_id = $2, finished_at = NOW() WHERE id = $3",
+        [resultValue, winnerId, matchId]
+      );
+      await client.query(
+        "UPDATE games SET result = $1 WHERE room_id = $2 AND status = 'finished'",
+        [resultValue, match.room_id]
+      );
+    } else {
+      await client.query(
+        "UPDATE games SET status = 'finished', result = $1, ended_at = NOW() WHERE room_id = $2 AND status = 'playing'",
+        [resultValue, match.room_id]
+      );
+      await client.query(
+        "UPDATE rooms SET status = 'finished' WHERE id = $1 AND status IN ('waiting', 'playing')",
+        [match.room_id]
+      );
+      await completeTournamentMatch(client, match.room_id, resultValue);
+    }
+
     await audit(req, "tournament_result_changed", "tournament", tournamentId, reason,
-      { matchId, result: resultValue });
-    return res.json({ match: result.rows[0], message: "نتیجه مسابقه ذخیره شد." });
+      { matchId, result: resultValue, previousStatus: match.status }, client);
+    await client.query("COMMIT");
+    return res.json({ message: "نتیجه مسابقه ذخیره شد.", result: resultValue });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     return next(error);
+  } finally {
+    client.release();
   }
 });
-
-
-// Clan reports.
-router.get("/club-reports", async (req, res, next) => {
-  try {
-    const result = await pool.query(
-      `SELECT r.id, r.reason, r.details, r.status, r.created_at,
-              u.username AS reporter_username, c.id AS club_id, c.name AS club_name
-       FROM club_reports r
-       LEFT JOIN users u ON u.id = r.reporter_id
-       LEFT JOIN clubs c ON c.id = r.club_id
-       WHERE ($1 = 'all' OR r.status = $1)
-       ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'reviewing' THEN 1 ELSE 2 END,
-                r.created_at DESC LIMIT 100`,
-      [String(req.query.status || "pending")]
-    );
-    return res.json({ reports: result.rows });
-  } catch (error) {
-    return next(error);
-  }
-});
-
-router.patch("/club-reports/:id", async (req, res, next) => {
-  const id = parseId(req.params.id);
-  const status = String(req.body?.status || "");
-  const reason = String(req.body?.reason || "").trim().slice(0, 500);
-  if (!id || !["reviewing", "resolved", "rejected"].includes(status)) {
-    return res.status(400).json({ error: "وضعیت گزارش کلن معتبر نیست." });
-  }
-  try {
-    const result = await pool.query(
-      "UPDATE club_reports SET status = $1 WHERE id = $2 RETURNING id, status",
-      [status, id]
-    );
-    if (!result.rowCount) return res.status(404).json({ error: "گزارش کلن پیدا نشد." });
-    await audit(req, "club_report_status_changed", "club_report", id, reason, { status });
-    return res.json({ report: result.rows[0], message: "وضعیت گزارش کلن ذخیره شد." });
-  } catch (error) {
-    return next(error);
-  }
-});
-
-// Tournament details for participant and result administration.
-router.get("/tournaments/:id", async (req, res, next) => {
-  const id = parseId(req.params.id);
-  if (!id) return res.status(400).json({ error: "شناسه جام معتبر نیست." });
-  try {
-    const [tournament, players, matches] = await Promise.all([
-      pool.query(
-        `SELECT t.*, u.username AS owner_username
-         FROM tournaments t JOIN users u ON u.id = t.owner_id
-         WHERE t.id = $1 LIMIT 1`, [id]
-      ),
-      pool.query(
-        `SELECT tp.user_id, u.username, u.display_name, u.rating
-         FROM tournament_players tp JOIN users u ON u.id = tp.user_id
-         WHERE tp.tournament_id = $1 ORDER BY tp.joined_at, tp.user_id`, [id]
-      ),
-      pool.query(
-        `SELECT m.id, m.round_number, m.status, m.result, m.finished_at,
-                m.white_player_id, m.black_player_id,
-                white.username AS white_username, black.username AS black_username
-         FROM tournament_matches m
-         LEFT JOIN users white ON white.id = m.white_player_id
-         LEFT JOIN users black ON black.id = m.black_player_id
-         WHERE m.tournament_id = $1 ORDER BY m.round_number, m.id`, [id]
-      )
-    ]);
-    if (!tournament.rows[0]) return res.status(404).json({ error: "جام پیدا نشد." });
-    return res.json({ tournament: tournament.rows[0], players: players.rows, matches: matches.rows });
-  } catch (error) {
-    return next(error);
-  }
-});
-
 
 // Ranking changes are retained even after a player is restored.
 router.get("/rankings/history", async (req, res, next) => {
