@@ -531,6 +531,11 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
       return res.status(409).json({ error: "این لیگ قبلاً آغاز شده یا پایان یافته است." });
     }
 
+    if (tournament.scheduled_at && new Date(tournament.scheduled_at).getTime() > Date.now()) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "زمان تعیین‌شده برای شروع جام هنوز نرسیده است." });
+    }
+
     const playersResult = await client.query(
       `SELECT tp.user_id
        FROM tournament_players tp
