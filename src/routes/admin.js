@@ -9,11 +9,14 @@ router.use(requireAdmin);
 
 function parseId(value) {
   const id = String(value || "");
-  return /^\\d{1,18}$/.test(id) ? id : null;
+  return /^\d{1,18}$/.test(id) ? id : null;
 }
 
 function escapeLike(value) {
-  return String(value || "").replace(/[\\\\%_]/g, "\\\\function safeLimit(value, fallback = 50, maximum = 100) {");
+  return String(value || "").replace(/[\\%_]/g, "\\$&");
+}
+
+function safeLimit(value, fallback = 50, maximum = 100) {");
 }
 
 function safeLimit(value, fallback = 50, maximum = 100) {
