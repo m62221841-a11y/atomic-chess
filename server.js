@@ -356,6 +356,9 @@ const io = new Server(server, {
   maxHttpBufferSize: 1e6
 });
 
+// Expose Socket.IO to protected admin actions so banned accounts can be disconnected immediately.
+app.set("io", io);
+
 // Share sessions with Socket.IO
 io.engine.use(sessionMiddleware);
 
