@@ -12,6 +12,10 @@ function parseId(value) {
   return /^\\d{1,18}$/.test(id) ? id : null;
 }
 
+function escapeLike(value) {
+  return String(value || "").replace(/[\\\\%_]/g, "\\\\function safeLimit(value, fallback = 50, maximum = 100) {");
+}
+
 function safeLimit(value, fallback = 50, maximum = 100) {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, maximum) : fallback;
@@ -27,8 +31,8 @@ function isHttpsUrl(value) {
   }
 }
 
-async function audit(req, action, targetType = null, targetId = null, reason = null, details = {}) {
-  await pool.query(
+async function audit(req, action, targetType = null, targetId = null, reason = null, details = {}, executor = pool) {
+  await executor.query(
     `INSERT INTO admin_audit_log
        (admin_user_id, action, target_type, target_id, reason, details)
      VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
@@ -99,7 +103,7 @@ router.get("/users", async (req, res, next) => {
        FROM users
        WHERE ($1 = '' OR username ILIKE $2 OR display_name ILIKE $2 OR email ILIKE $2)
        ORDER BY created_at DESC LIMIT $3`,
-      [q, `%${q.replace(/[\\\\%_]/g, "\\\\$&")} %`.replace(" %", "%"), safeLimit(req.query.limit, 50, 100)]
+      [q, `%${escapeLike(q)}%`, safeLimit(req.query.limit, 50, 100)]
     );
     return res.json({ users: result.rows });
   } catch (error) {
@@ -697,6 +701,29 @@ router.get("/tournaments/:id", async (req, res, next) => {
     ]);
     if (!tournament.rows[0]) return res.status(404).json({ error: "جام پیدا نشد." });
     return res.json({ tournament: tournament.rows[0], players: players.rows, matches: matches.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+
+// Ranking changes are retained even after a player is restored.
+router.get("/rankings/history", async (req, res, next) => {
+  const key = String(req.query.key || "global");
+  if (!["global", "seasonal"].includes(key)) {
+    return res.status(400).json({ error: "بخش رتبه‌بندی معتبر نیست." });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT a.action, a.target_id, a.reason, a.details, a.created_at,
+              u.username AS admin_username
+       FROM admin_audit_log a
+       LEFT JOIN users u ON u.id = a.admin_user_id
+       WHERE a.target_type = 'ranking' AND a.target_id = $1
+         AND a.action IN ('ranking_player_excluded', 'ranking_player_restored')
+       ORDER BY a.created_at DESC LIMIT 100`, [key]
+    );
+    return res.json({ history: result.rows });
   } catch (error) {
     return next(error);
   }
