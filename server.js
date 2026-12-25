@@ -25,6 +25,7 @@ const userRoutes = require("./src/routes/users");
 const tournamentRoutes = require("./src/routes/tournaments");
 const socialRoutes = require("./src/routes/social");
 const demoPaymentRoutes = require("./src/routes/demo-payments");
+const adminRoutes = require("./src/routes/admin");
 const { requireAuth } = require("./src/middleware/auth");
 
 const { registerGameSocket, checkExpiredGames } = require("./src/sockets/game");
@@ -258,6 +259,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/tournaments", tournamentRoutes);
 app.use("/api/social", socialRoutes);
 app.use("/api/demo-payments", demoPaymentRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Serve the locally installed single-threaded Stockfish WASM engine.
 app.use(
@@ -354,6 +356,9 @@ const io = new Server(server, {
   maxHttpBufferSize: 1e6
 });
 
+// Expose Socket.IO to protected admin actions so banned accounts can be disconnected immediately.
+app.set("io", io);
+
 // Share sessions with Socket.IO
 io.engine.use(sessionMiddleware);
 
@@ -371,7 +376,7 @@ io.use(async (socket, next) => {
       `SELECT id
        FROM users
        WHERE id = $1
-         AND is_banned = FALSE
+         AND (is_banned = FALSE OR ban_expires_at <= NOW())
        LIMIT 1`,
       [userId]
     );
@@ -413,6 +418,9 @@ async function startServer() {
     }
 
     await pool.query("ALTER TABLE games ADD COLUMN IF NOT EXISTS last_move_at TIMESTAMPTZ");
+
+    // Expire temporary account bans and record completion before accepting traffic.
+    await runTemporaryBanCleanup();
 
     // Expire only personal bot-game PGN history; core match/game records remain intact.
     await runBotHistoryRetentionCleanup();
@@ -458,6 +466,11 @@ async function startServer() {
       void runSocialRetentionCleanup();
     }, SOCIAL_RETENTION_CLEANUP_INTERVAL_MS);
     socialRetentionCleanupTimer.unref();
+
+    temporaryBanCleanupTimer = setInterval(() => {
+      void runTemporaryBanCleanup();
+    }, TEMPORARY_BAN_CLEANUP_INTERVAL_MS);
+    temporaryBanCleanupTimer.unref();
   } catch (error) {
     console.error("Could not start Atomic Chess:", error);
     process.exit(1);
@@ -477,6 +490,43 @@ let gameInviteCleanupRunning = false;
 const SOCIAL_RETENTION_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 let socialRetentionCleanupTimer = null;
 let socialRetentionCleanupRunning = false;
+const TEMPORARY_BAN_CLEANUP_INTERVAL_MS = 60 * 1000;
+let temporaryBanCleanupTimer = null;
+let temporaryBanCleanupRunning = false;
+
+async function runTemporaryBanCleanup() {
+  if (temporaryBanCleanupRunning || isShuttingDown) return;
+  temporaryBanCleanupRunning = true;
+  try {
+    const cleanupSql = [
+      "WITH expired AS MATERIALIZED (",
+      "  SELECT id, ban_reason, ban_expires_at FROM users",
+      "  WHERE is_banned = TRUE AND ban_expires_at IS NOT NULL AND ban_expires_at <= NOW()",
+      "  FOR UPDATE",
+      "), cleared AS (",
+      "  UPDATE users u SET is_banned = FALSE, ban_reason = NULL, ban_expires_at = NULL",
+      "  FROM expired e WHERE u.id = e.id RETURNING u.id",
+      "), history AS (",
+      "  INSERT INTO admin_ban_history (admin_user_id, target_user_id, action, reason, expires_at)",
+      "  SELECT NULL, e.id, 'expired', COALESCE(e.ban_reason, 'پایان خودکار بن موقت'), e.ban_expires_at",
+      "  FROM expired e JOIN cleared c ON c.id = e.id",
+      ")",
+      "INSERT INTO admin_audit_log (admin_user_id, action, target_type, target_id, reason, details)",
+      "SELECT NULL, 'temporary_ban_expired', 'user', e.id::text,",
+      "       COALESCE(e.ban_reason, 'پایان خودکار بن موقت'),",
+      "       jsonb_build_object('expiresAt', e.ban_expires_at)",
+      "FROM expired e JOIN cleared c ON c.id = e.id"
+    ].join("\n");
+    const result = await pool.query(cleanupSql);
+    if (result.rowCount > 0) {
+      console.log("Expired temporary bans processed:", result.rowCount);
+    }
+  } catch (error) {
+    console.error("Temporary-ban expiry cleanup failed:", error.message);
+  } finally {
+    temporaryBanCleanupRunning = false;
+  }
+}
 
 async function runBotHistoryRetentionCleanup() {
   if (botHistoryCleanupRunning || isShuttingDown) return;
@@ -552,6 +602,10 @@ async function shutdown(signal) {
   if (socialRetentionCleanupTimer) {
     clearInterval(socialRetentionCleanupTimer);
     socialRetentionCleanupTimer = null;
+  }
+  if (temporaryBanCleanupTimer) {
+    clearInterval(temporaryBanCleanupTimer);
+    temporaryBanCleanupTimer = null;
   }
 
   console.log(

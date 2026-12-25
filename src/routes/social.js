@@ -1100,7 +1100,7 @@ router.get("/news", optionalAuth, async (req, res, next) => {
   try {
     await pool.query("DELETE FROM news_posts WHERE created_at < NOW() - INTERVAL '30 days'");
     const result = await pool.query(
-      `SELECT n.id, n.title, n.body, n.created_at, u.display_name AS author_name
+      `SELECT n.id, n.title, n.body, n.image_url, n.created_at, u.display_name AS author_name
        FROM news_posts n JOIN users u ON u.id = n.author_id
        WHERE n.created_at >= NOW() - INTERVAL '30 days'
        ORDER BY n.created_at DESC LIMIT 100`
@@ -1125,6 +1125,32 @@ router.post("/news", requireAuth, async (req, res, next) => {
     );
     return res.status(201).json({ message: "خبر منتشر شد.", post: result.rows[0] });
   } catch (error) { return next(error); }
+});
+
+
+router.post("/clubs/:id/report", requireAuth, async (req, res, next) => {
+  const clubId = parseId(req.params.id);
+  const reason = String(req.body?.reason || "other").trim().slice(0, 100);
+  const details = String(req.body?.details || "").trim().slice(0, 500);
+  if (!clubId || reason.length < 2 || details.length < 5) {
+    return res.status(400).json({ error: "کلن، دلیل و توضیحات گزارش را کامل وارد کن." });
+  }
+  try {
+    const club = await pool.query("SELECT id FROM clubs WHERE id = $1", [clubId]);
+    if (!club.rows[0]) return res.status(404).json({ error: "کلن پیدا نشد." });
+    const recent = await pool.query(
+      "SELECT 1 FROM club_reports WHERE reporter_id = $1 AND club_id = $2 AND created_at > NOW() - INTERVAL '15 minutes' LIMIT 1",
+      [req.user.id, clubId]
+    );
+    if (recent.rowCount) return res.status(429).json({ error: "برای این کلن به‌تازگی گزارشی فرستاده‌ای." });
+    const result = await pool.query(
+      "INSERT INTO club_reports (reporter_id, club_id, reason, details) VALUES ($1, $2, $3, $4) RETURNING id, status, created_at",
+      [req.user.id, clubId, reason, details]
+    );
+    return res.status(201).json({ report: result.rows[0], message: "گزارش کلن برای بررسی مدیران ثبت شد." });
+  } catch (error) {
+    return next(error);
+  }
 });
 
 module.exports = router;

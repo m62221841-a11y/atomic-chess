@@ -33,21 +33,22 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/css/style.css?v=20261226-chat-retention-v1">
+  <link rel="stylesheet" href="/css/style.css?v=20261225-admin-console-v1">
 
   <script src="/socket.io/socket.io.js" defer></script>
   <script src="/js/language.js?v=20261226-english-audit-v1" defer></script>
 
   <script type="module" src="/js/move-analysis.js"></script>
-  <script src="/js/auth.js?v=20261223-unified-polish" defer></script>
+  <script src="/js/auth.js?v=20261225-admin-console-v1" defer></script>
   <script src="/js/game.js?v=20261224-visual-promotion-v1" defer></script>
   <script type="module" src="/js/bot.js?v=20261223-unified-polish"></script>
   <script src="/js/app.js?v=20261223-atomic-v3" defer></script>
   <script src="/js/tournaments.js?v=20261224-dm-v1" defer></script>
   <script src="/js/competitions.js?v=20261223-atomic-v3" defer></script>
-  <script src="/js/social.js?v=20261226-chat-retention-v1" defer></script>
+  <script src="/js/social.js?v=20261225-admin-console-v1" defer></script>
   <script src="/js/seasonal.js?v=20261223-atomic-v4" defer></script>
   <script src="/js/account-recovery.js" defer></script>
+  <script src="/js/admin.js?v=20261225-admin-console-v1" defer></script>
 </head>
 
 <body>
@@ -113,6 +114,7 @@
       <button class="sidebar-link" type="button" data-section="chats">💬 <span>گفت‌وگوها</span></button>
       <button class="sidebar-link" type="button" data-section="clubs">🛡 <span>کلن‌ها</span></button>
       <button class="sidebar-link" type="button" data-section="leaderboard">📊 <span>رتبه‌بندی</span></button>
+      <button class="sidebar-link hidden" id="admin-sidebar-link" type="button" data-section="admin-panel">⚙ <span>مدیریت سایت</span></button>
     </aside>
 
     <main id="home">
@@ -585,6 +587,15 @@
         <div id="club-requests" class="tournament-matches"></div>
         <section id="club-members" class="tournament-matches" aria-live="polite"></section>
         <div id="clubs-list" class="tournament-grid">در حال دریافت کلن‌ها...</div>
+        <section class="tournament-create-card" aria-labelledby="club-report-title">
+          <h3 id="club-report-title">گزارش تخلف کلن</h3>
+          <form id="club-report-form" class="tournament-create-form">
+            <div><label for="club-report-id">کلن</label><select id="club-report-id" required><option value="">انتخاب کلن</option></select></div>
+            <div><label for="club-report-reason">موضوع گزارش</label><select id="club-report-reason"><option value="رفتار نامناسب">رفتار نامناسب</option><option value="تقلب">تقلب</option><option value="هرزنامه">هرزنامه</option><option value="نقض قوانین">نقض قوانین</option><option value="other">سایر</option></select></div>
+            <div><label for="club-report-details">توضیحات</label><textarea id="club-report-details" minlength="5" maxlength="500" required></textarea></div>
+            <button class="button button-outline" type="submit">ارسال گزارش</button>
+          </form>
+        </section>
       </section>
 
       <!-- Leaderboard -->
@@ -613,6 +624,14 @@
         </div>
       </section>
 
+      <section class="content-section admin-panel-section" id="admin-panel" hidden>
+        <div class="section-heading">
+          <div><span class="section-kicker">دسترسی مدیران مجاز</span><h2>مدیریت سایت</h2><p class="section-note">همه عملیات حساس در سرور کنترل و در سوابق مدیران ثبت می‌شوند.</p></div>
+          <button class="text-button" id="admin-refresh-button" type="button">بروزرسانی</button>
+        </div>
+        <div id="admin-tabs" class="admin-tabs" role="tablist" aria-label="بخش‌های مدیریت"></div>
+        <div id="admin-panel-content" class="admin-panel-content" aria-live="polite">در حال بارگذاری پنل مدیریت...</div>
+      </section>
     </main>
 
     <!-- Room creation modal -->

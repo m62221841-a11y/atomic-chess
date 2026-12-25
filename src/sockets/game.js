@@ -1459,5 +1459,6 @@ function registerGameSocket(io) {
 
 module.exports = {
   registerGameSocket,
-  checkExpiredGames
+  checkExpiredGames,
+  completeTournamentMatch
 };

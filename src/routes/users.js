@@ -29,6 +29,10 @@ router.get("/leaderboard", async (req, res, next) => {
          games_drawn
        FROM users
        WHERE is_banned = FALSE
+         AND NOT EXISTS (
+           SELECT 1 FROM ranking_exclusions x
+           WHERE x.ranking_key = 'global' AND x.user_id = users.id
+         )
        ORDER BY rating DESC, games_won DESC
        LIMIT 50`
     );
