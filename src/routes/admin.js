@@ -16,9 +16,6 @@ function escapeLike(value) {
   return String(value || "").replace(/[\\%_]/g, "\\$&");
 }
 
-function safeLimit(value, fallback = 50, maximum = 100) {");
-}
-
 function safeLimit(value, fallback = 50, maximum = 100) {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, maximum) : fallback;
