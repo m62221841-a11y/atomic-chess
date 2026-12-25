@@ -250,7 +250,7 @@ router.get("/reports", async (req, res, next) => {
        LEFT JOIN users reporter ON reporter.id = r.reporter_id
        LEFT JOIN users target ON target.id = r.reported_id
        WHERE ($1 = 'all' OR COALESCE(r.admin_status, 'pending') = $1)
-       ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'reviewing' THEN 1 ELSE 2 END,
+       ORDER BY CASE COALESCE(r.admin_status, 'pending') WHEN 'pending' THEN 0 WHEN 'reviewing' THEN 1 ELSE 2 END,
                 r.created_at DESC
        LIMIT 100`,
       [String(req.query.status || "pending")]
@@ -560,20 +560,52 @@ router.patch("/tournaments/:id/status", async (req, res, next) => {
   const id = parseId(req.params.id);
   const action = String(req.body?.action || "");
   const reason = String(req.body?.reason || "").trim().slice(0, 500);
-  if (!id || !["stop"].includes(action)) {
+  if (!id || action !== "stop") {
     return res.status(400).json({ error: "عملیات جام معتبر نیست." });
   }
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
-      `UPDATE tournaments SET status = 'cancelled', completed_at = NOW()
-       WHERE id = $1 AND status IN ('registration', 'in_progress')
-       RETURNING id, name, status`, [id]
+    await client.query("BEGIN");
+    const tournament = await client.query(
+      "SELECT id, name, status FROM tournaments WHERE id = $1 FOR UPDATE", [id]
     );
-    if (!result.rowCount) return res.status(409).json({ error: "این جام پیدا نشد یا قابل توقف نیست." });
-    await audit(req, "tournament_stopped", "tournament", id, reason);
-    return res.json({ tournament: result.rows[0], message: "جام متوقف شد." });
+    if (!tournament.rows[0] || !["registration", "in_progress"].includes(tournament.rows[0].status)) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "این جام پیدا نشد یا قابل توقف نیست." });
+    }
+    const matches = await client.query(
+      "SELECT room_id FROM tournament_matches WHERE tournament_id = $1 AND status = 'pending' FOR UPDATE",
+      [id]
+    );
+    const roomIds = matches.rows.map(row => row.room_id);
+    if (roomIds.length) {
+      await client.query(
+        "UPDATE games SET status = 'finished', result = 'abandoned', ended_at = NOW() WHERE room_id = ANY($1::bigint[]) AND status = 'playing'",
+        [roomIds]
+      );
+      await client.query(
+        "UPDATE rooms SET status = 'finished' WHERE id = ANY($1::bigint[]) AND status IN ('waiting', 'playing')",
+        [roomIds]
+      );
+      await client.query(
+        "UPDATE tournament_matches SET status = 'finished', result = 'abandoned', winner_id = NULL, finished_at = NOW() WHERE tournament_id = $1 AND status = 'pending'",
+        [id]
+      );
+    }
+    await client.query(
+      "UPDATE tournaments SET status = 'cancelled', completed_at = NOW() WHERE id = $1",
+      [id]
+    );
+    await audit(req, "tournament_stopped", "tournament", id, reason || "توقف توسط مدیر", {
+      name: tournament.rows[0].name, stoppedMatches: roomIds.length
+    }, client);
+    await client.query("COMMIT");
+    return res.json({ message: "جام متوقف شد و مسابقات باز آن پایان یافتند." });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     return next(error);
+  } finally {
+    client.release();
   }
 });
 
