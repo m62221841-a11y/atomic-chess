@@ -225,6 +225,10 @@ router.get("/seasons/current/standings", optionalAuth, async (req, res, next) =>
               SUM(CASE WHEN p.outcome='draw' THEN 1 ELSE 0 END)::INTEGER AS draws
        FROM player_results p
        JOIN users u ON u.id=p.user_id AND u.is_banned=FALSE
+       WHERE NOT EXISTS (
+         SELECT 1 FROM ranking_exclusions x
+         WHERE x.ranking_key = 'seasonal' AND x.user_id = u.id
+       )
        GROUP BY u.id
        ORDER BY points DESC, wins DESC, rating DESC, u.username
        LIMIT 50`,
@@ -517,9 +521,9 @@ router.post("/:id/start", requireAuth, async (req, res, next) => {
       return res.status(404).json({ error: "لیگ موردنظر پیدا نشد." });
     }
 
-    if (String(tournament.owner_id) !== String(req.user.id)) {
+    if (String(tournament.owner_id) !== String(req.user.id) && !req.user.is_admin) {
       await client.query("ROLLBACK");
-      return res.status(403).json({ error: "فقط سازنده لیگ می‌تواند آن را آغاز کند." });
+      return res.status(403).json({ error: "فقط سازنده یا مدیر سایت می‌تواند آن را آغاز کند." });
     }
 
     if (tournament.status !== "registration") {
