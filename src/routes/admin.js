@@ -231,13 +231,13 @@ router.delete("/users/:id/ban", async (req, res, next) => {
 router.get("/reports", async (req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT r.id, r.reason, r.details, r.status, r.created_at,
+      `SELECT r.id, r.reason, r.details, COALESCE(r.admin_status, 'pending') AS status, r.admin_review_note, r.created_at,
               reporter.username AS reporter_username,
               target.id AS reported_user_id, target.username AS reported_username
        FROM user_reports r
        LEFT JOIN users reporter ON reporter.id = r.reporter_id
        LEFT JOIN users target ON target.id = r.reported_id
-       WHERE ($1 = 'all' OR r.status = $1)
+       WHERE ($1 = 'all' OR COALESCE(r.admin_status, 'pending') = $1)
        ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'reviewing' THEN 1 ELSE 2 END,
                 r.created_at DESC
        LIMIT 100`,
@@ -258,8 +258,8 @@ router.patch("/reports/:id", async (req, res, next) => {
   }
   try {
     const result = await pool.query(
-      "UPDATE user_reports SET status = $1 WHERE id = $2 RETURNING id, status",
-      [status, id]
+      "UPDATE user_reports SET admin_status = $1, admin_review_note = $2 WHERE id = $3 RETURNING id, admin_status AS status",
+      [status, reason, id]
     );
     if (!result.rowCount) return res.status(404).json({ error: "گزارش پیدا نشد." });
     await audit(req, "report_status_changed", "report", id, reason, { status });
