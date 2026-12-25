@@ -468,6 +468,26 @@
         window.AtomicAuth?.isLoggedIn ? request("/clubs/mine") : Promise.resolve({ clubs: [] })
       ]);
       state.clubs = publicData.clubs || [];
+      const reportSelect = $("club-report-id");
+      if (reportSelect) {
+        const previousValue = reportSelect.value;
+        reportSelect.replaceChildren();
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "انتخاب کلن";
+        reportSelect.append(placeholder);
+        const reportClubs = [...(mineData.clubs || []), ...state.clubs];
+        const seenReportClubs = new Set();
+        reportClubs.forEach(club => {
+          if (seenReportClubs.has(String(club.id))) return;
+          seenReportClubs.add(String(club.id));
+          const option = document.createElement("option");
+          option.value = club.id;
+          option.textContent = club.name;
+          reportSelect.append(option);
+        });
+        if (previousValue) reportSelect.value = previousValue;
+      }
       box.replaceChildren();
       const mine = mineData.clubs || [];
       const mineIds = new Set(mine.map(x => String(x.id)));
@@ -826,6 +846,26 @@
     $("refresh-news-button")?.addEventListener("click", loadNews);
     $("social-player-search")?.addEventListener("keydown", e => { if (e.key === "Enter") searchPlayers(); });
     $("create-club-form")?.addEventListener("submit", createClub);
+    $("club-report-form")?.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!requireLogin()) return;
+      const clubId = $("club-report-id")?.value;
+      const reason = $("club-report-reason")?.value || "other";
+      const details = $("club-report-details")?.value?.trim() || "";
+      if (!clubId || details.length < 5) {
+        toast("کلن و توضیحات گزارش را کامل وارد کن.", "error");
+        return;
+      }
+      try {
+        const result = await request("/clubs/" + encodeURIComponent(clubId) + "/report", {
+          method: "POST", body: { reason, details }
+        });
+        $("club-report-form")?.reset();
+        toast(result.message || "گزارش ثبت شد.", "success");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    });
     $("club-chat-form")?.addEventListener("submit", sendClubMessage);
     $("friend-direct-chat-form")?.addEventListener("submit", sendDirectMessage);
     const directImageInput = $("friend-direct-chat-image");
