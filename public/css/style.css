@@ -1904,3 +1904,9 @@ body.ac-focused-chat .chat-message-image { max-width:min(100%,220px); max-height
   .admin-stat strong { font-size:20px; }
   #club-report-form .tournament-create-form { grid-template-columns:minmax(0,1fr); }
 }
+
+
+.news-admin-image {
+  display:block; width:100%; max-height:260px; margin:10px 0;
+  object-fit:cover; border-radius:12px; border:1px solid var(--border);
+}
