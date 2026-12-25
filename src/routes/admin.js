@@ -738,6 +738,69 @@ router.patch("/tournaments/:id/matches/:matchId/result", async (req, res, next) 
   }
 });
 
+router.get("/rankings/players", async (req, res, next) => {
+  const key = String(req.query.key || "global");
+  if (!["global", "seasonal"].includes(key)) {
+    return res.status(400).json({ error: "بخش رتبه‌بندی معتبر نیست." });
+  }
+  try {
+    if (key === "global") {
+      const result = await pool.query(
+        `SELECT u.id, u.username, u.display_name, u.rating,
+                u.games_played, u.games_won, u.games_lost, u.games_drawn
+         FROM users u
+         WHERE u.is_banned = FALSE
+           AND NOT EXISTS (
+             SELECT 1 FROM ranking_exclusions x
+             WHERE x.ranking_key = 'global' AND x.user_id = u.id
+           )
+         ORDER BY u.rating DESC, u.games_won DESC, u.username
+         LIMIT 100`
+      );
+      return res.json({ key, players: result.rows });
+    }
+
+    const now = new Date();
+    const seasonKey = String(now.getUTCFullYear()) + "-Q" +
+      String(Math.floor(now.getUTCMonth() / 3) + 1);
+    const result = await pool.query(
+      `WITH player_results AS (
+         SELECT tm.white_player_id AS user_id,
+                CASE WHEN tm.result = 'white_win' THEN 'win'
+                     WHEN tm.result = 'draw' THEN 'draw' ELSE 'loss' END AS outcome
+         FROM tournament_matches tm
+         JOIN tournaments t ON t.id = tm.tournament_id
+         WHERE t.category = 'league' AND t.season_key = $1 AND tm.status = 'finished'
+         UNION ALL
+         SELECT tm.black_player_id AS user_id,
+                CASE WHEN tm.result = 'black_win' THEN 'win'
+                     WHEN tm.result = 'draw' THEN 'draw' ELSE 'loss' END AS outcome
+         FROM tournament_matches tm
+         JOIN tournaments t ON t.id = tm.tournament_id
+         WHERE t.category = 'league' AND t.season_key = $1 AND tm.status = 'finished'
+       )
+       SELECT u.id, u.username, u.display_name, u.rating,
+              COUNT(*)::INTEGER AS played,
+              SUM(CASE WHEN p.outcome = 'win' THEN 3 WHEN p.outcome = 'draw' THEN 1 ELSE 0 END)::INTEGER AS points,
+              SUM(CASE WHEN p.outcome = 'win' THEN 1 ELSE 0 END)::INTEGER AS wins,
+              SUM(CASE WHEN p.outcome = 'draw' THEN 1 ELSE 0 END)::INTEGER AS draws
+       FROM player_results p
+       JOIN users u ON u.id = p.user_id AND u.is_banned = FALSE
+       WHERE NOT EXISTS (
+         SELECT 1 FROM ranking_exclusions x
+         WHERE x.ranking_key = 'seasonal' AND x.user_id = u.id
+       )
+       GROUP BY u.id
+       ORDER BY points DESC, wins DESC, rating DESC, u.username
+       LIMIT 100`,
+      [seasonKey]
+    );
+    return res.json({ key, seasonKey, players: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // Ranking changes are retained even after a player is restored.
 router.get("/rankings/history", async (req, res, next) => {
   const key = String(req.query.key || "global");
